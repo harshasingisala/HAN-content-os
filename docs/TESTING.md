@@ -1,5 +1,9 @@
 # Phase 1 testing
 
+## CRM verification
+
+CRM CSV parsing unit tests cover quoted commas/newlines, CRLF, normalization, invalid contacts, malformed headers, byte/row limits and duplicate keys. Tenant isolation, campaign linkage, activity completion, configurable stages, atomic imports, duplicate overrides, idempotency and rollback have a local integration contract test, but it could not run in this session because WSL returns `Wsl/E_ACCESSDENIED`. The CRM migration is unapplied. Signed public intake and tracked redirect endpoints are not implemented yet.
+
 ## Analytics verification
 
 Earlier on 2026-12-05, the analytics migration chain through `20261204190333` applied to the isolated Phase 2 stack, and eight serialized integration tests plus the persisted-measurement Chromium workflow passed. A follow-up client-timezone migration (`20261204191203`) was added after the UTC/local-date boundary was reproduced. In this session, lint, typecheck, build, and all 17 unit tests pass, including the timezone-boundary unit case. The migration and database-backed integration/browser checks are currently blocked: even `wsl --list --verbose` returns `Wsl/E_ACCESSDENIED`, so the guarded stack script refuses to query or modify Docker. The new migration has not been applied. The eight prior integration passes do not verify this new migration. Provider HTTP tests use mocked responses only; live credentials and collection were not tested.

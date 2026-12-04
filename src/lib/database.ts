@@ -37,6 +37,13 @@ export type AnalyticsAggregate = { metric_code: string; label: string; unit: Ana
   paid_type: AnalyticsObservation['paid_type']; total: number; latest_at: string; source_count: number; source_labels: string[] }
 export type AnalyticsCollectionStatus = { status: string; provider: string; period_start: string; period_end: string;
   attempt_count: number; due_at: string }
+export type CrmStage = { id: string; organization_id: string; client_id: string; stage_key: string; label: string; position: number; active: boolean }
+export type Lead = { id: string; organization_id: string; client_id: string; stage_id: string; assigned_to: string | null;
+  campaign_id: string | null; full_name: string; email: string | null; phone: string | null; company: string | null;
+  source: string; notes: string; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null;
+  utm_term: string | null; utm_content: string | null; duplicate_of: string | null; created_at: string; updated_at: string; converted_at: string | null }
+export type LeadActivity = { id: string; organization_id: string; client_id: string; lead_id: string; actor_id: string;
+  kind: 'note' | 'call' | 'email' | 'meeting' | 'follow_up'; body: string; due_at: string | null; completed_at: string | null; created_at: string }
 export type IntegrationConnection = Scope & { id: string; provider: string; label: string;
   status: 'awaiting_authorization' | 'authorized' | 'reconnect_required' | 'disconnected';
   health: 'unverified' | 'healthy' | 'degraded' | 'unavailable'; created_by: string; created_at: string }
@@ -64,6 +71,11 @@ export type Database = { public: {
     analytics_snapshots: Table<AnalyticsSnapshot>
     analytics_observations: Table<AnalyticsObservation>
     analytics_metric_gaps: Table<AnalyticsGap>
+    crm_pipeline_stages: Table<CrmStage>
+    leads: Table<Lead>
+    lead_stage_history: Table<Scope & { id: string; lead_id: string; from_stage_id: string | null; to_stage_id: string;
+      actor_id: string; note: string; created_at: string }>
+    lead_activities: Table<LeadActivity>
     integration_connections: Table<IntegrationConnection>
   }
   Views: Record<never, never>
@@ -91,6 +103,17 @@ export type Database = { public: {
     request_analytics_sync: { Args: { org: string; client: string; account: string; request_id: string;
       period_from: string; period_to: string }; Returns: string }
     analytics_collection_status: { Args: { org: string; client: string; requested_job: string }; Returns: AnalyticsCollectionStatus[] }
+    crm_create_lead: { Args: { org: string; client: string; lead_name: string; lead_email?: string | null; lead_phone?: string | null;
+      lead_company?: string | null; lead_source?: string; lead_notes?: string; campaign?: string | null; assigned?: string | null;
+      utm_source?: string | null; utm_medium?: string | null; utm_campaign?: string | null; utm_term?: string | null; utm_content?: string | null };
+      Returns: string }
+    crm_move_lead: { Args: { org: string; client: string; lead: string; next_stage: string; note?: string }; Returns: undefined }
+    crm_record_activity: { Args: { org: string; client: string; lead: string; activity_kind: string; body: string; due?: string | null };
+      Returns: string }
+    crm_add_stage: { Args: { org: string; client: string; stage_label: string }; Returns: string }
+    crm_complete_activity: { Args: { org: string; client: string; lead: string; activity: string }; Returns: undefined }
+    crm_import_leads: { Args: { org: string; client: string; batch: string;
+      records: Array<Record<string, string | boolean | null>> }; Returns: string[] }
   }
   Enums: { content_status: Status }
   CompositeTypes: Record<never, never>

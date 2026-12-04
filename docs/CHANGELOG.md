@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 · CRM foundation
+
+- Added tenant-scoped lead records, workspace-configurable pipeline stages, immutable stage history, follow-up activities, campaign and UTM fields.
+- Added manual lead intake and a bounded CSV preview/import flow with email/phone duplicate review and an atomic, idempotent batch RPC.
+- Added server-authorized transactional lead creation, stage movement and activity RPCs; all direct client mutations are revoked.
+- Database integration remains unverified until the isolated local stack is accessible again. Signed public intake and QR/WhatsApp redirect links remain outstanding.
+
 ## 2026-12-05 · Analytics
 
 - Added source-labelled manual metric entry, immutable normalized snapshots, an explicit metric dictionary and missing-value reasons.

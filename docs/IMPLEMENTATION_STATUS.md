@@ -13,8 +13,9 @@ Updated 2026-12-05.
 | Publishing | Manual social accounts, immutable destination variants, exact revision and asset-version references, per-destination approvals, calendar scheduling, cancellation, publication confirmation, private evidence and history. Durable fenced auto delivery is implemented for approved text-only Facebook Pages and LinkedIn company posts. Instagram image and YouTube resumable provider contracts are tested but not dispatched by the worker. Social OAuth, destination discovery and live delivery await provider authorization. |
 | Hosted or production validation | Outside Phase 1. No linked target or production claim |
 | Analytics | Normalized metric dictionary, immutable/manual and provider snapshots, explicit missing metric reasons, source-labelled manual entry, scoped client/campaign/post/account aggregation, durable collection jobs, restricted worker persistence and Meta/LinkedIn/YouTube provider adapters. Live account authorization and collection remain pending provider access. |
-| CRM, finance, AI, reports and automation | Not started |
+| CRM | Added tenant-scoped leads and configurable append-only pipeline stages, immutable stage history, activities/follow-ups, manual intake, UTM/campaign fields, and bounded CSV preview/import with atomic idempotent server commit and explicit potential-duplicate review. Signed public intake, QR/WhatsApp redirect links and local DB integration verification remain outstanding. |
+| Finance, AI, reports and automation | Not started |
 
 [Actual tests](TESTING.md) · [Schema and migrations](DATABASE_SCHEMA.md) · [Recovery results](RECOVERY_TEST_LOCAL.md)
 
-Next task: build client-scoped lead intake and pipeline workflows with duplicate review, activity history, CSV validation, signed website intake and tracked campaign links.
+Next task: finish CRM signed website intake and tracked campaign links, then continue Workstream F with exact-decimal sales imports and versioned attribution.

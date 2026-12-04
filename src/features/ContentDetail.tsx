@@ -77,10 +77,10 @@ export function ContentDetail({ db, client, id }: { db: Db; client: Client; id: 
       <Panel title="Private assets">
         {editableAssets && <ActionForm label="Upload asset" onSave={values => {
           const file = values.get('file')
-          if (!(file instanceof File)) throw new Error('Select an image.')
+          if (!(file instanceof File)) throw new Error('Select a media file.')
           return attachAsset(db, item, file)
-        }}><label>Image file<input name="file" type="file" required accept={assetTypes.join(',')} /></label>
-        <small className="muted">PNG, JPEG or WebP · up to 20 MB</small></ActionForm>}
+        }}><label>Media file<input name="file" type="file" required accept={assetTypes.join(',')} /></label>
+        <small className="muted">PNG, JPEG or WebP up to 20 MiB. MP4 up to 50 MiB.</small></ActionForm>}
         {!editableAssets && <p className="muted">Asset changes are locked during review and after approval.</p>}
         {assets.length === 0 && <Empty>No assets attached.</Empty>}
         <ul className="rows">{assets.map(asset => <li key={asset.id}><div><strong>{asset.original_name}</strong>

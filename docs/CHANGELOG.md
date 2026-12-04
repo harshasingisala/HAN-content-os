@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-04 · Drive and private media
+
+- Added tenant-scoped Google Drive authorization, folder and file browsing, and private image imports with version provenance.
+- Added resumable MP4 uploads, stored-byte verification, scan status and quarantine, incomplete-upload cleanup, and an auditable asset manifest.
+
 ## 2026-12-04 · Mega Phase 2 foundation
 
 - Added isolated Phase 2 stack tooling and endpoint checks.

@@ -34,9 +34,19 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await page.getByLabel('Calendar date and time').fill(year + '-' + number + '-01T00:15')
   await page.getByRole('button', { name: 'Create content' }).click()
   await expect(page.getByRole('heading', { name: 'Launch creative' })).toBeVisible()
-  await page.getByLabel('Image file').setInputFiles({ name: 'browser.png', mimeType: 'image/png', buffer: samplePng })
+  await page.getByLabel('Media file').setInputFiles({ name: 'browser.png', mimeType: 'image/png', buffer: samplePng })
   await page.getByRole('button', { name: 'Upload asset' }).click()
   await expect(page.getByRole('button', { name: 'Download' })).toBeVisible()
+  if (process.env.HAN_TEST_STACK === 'mega_phase2') {
+    const video = Buffer.alloc(21 * 1024 * 1024)
+    Buffer.from([0, 0, 0, 20, 102, 116, 121, 112, 105, 115, 111, 109]).copy(video)
+    const chunkUploaded = page.waitForResponse(response =>
+      response.url().includes('/upload/resumable/') && response.request().method() === 'PATCH' && response.status() === 204)
+    await page.getByLabel('Media file').setInputFiles({ name: 'synthetic-video.mp4', mimeType: 'video/mp4', buffer: video })
+    await page.getByRole('button', { name: 'Upload asset' }).click()
+    await chunkUploaded
+    await expect(page.getByText('synthetic-video.mp4', { exact: true })).toBeVisible()
+  }
   await page.getByLabel('Task title').fill('Design first draft')
   await page.getByLabel('Assignee').selectOption({ label: 'Browser designer' })
   await page.getByRole('button', { name: 'Assign task' }).click()
@@ -66,7 +76,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await page.reload()
   await page.getByRole('button', { name: 'Launch creative v2', exact: true }).click()
   await expect(page.getByText('Design first draft', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Download' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download' }).first()).toBeVisible()
   await page.getByLabel('Brief').fill('Amend approved text')
   await page.getByRole('button', { name: 'Save content changes' }).click()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()

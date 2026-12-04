@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ActionForm, Empty, Notice, Panel, TimezoneField, value } from '../components/forms'
-import { data, done, listCampaigns, listContent } from '../lib/api'
+import { bucket, data, done, downloadAssetManifest, listCampaigns, listContent } from '../lib/api'
 import type { Db } from '../lib/api'
 import type { Client, Content } from '../lib/database'
 import { clientSchema, formatLocal, nameSchema } from '../lib/domain'
@@ -79,14 +79,59 @@ export function AssetLibrary({ db, client }: { db: Db; client: Client }) {
   const [page, setPage] = useState(0)
   const assets = useQuery({ queryKey: ['assets', client.id, page], queryFn: async () => data(await db.from('asset_versions').select('*')
     .eq('client_id', client.id).not('ready_at', 'is', null).order('created_at', { ascending: false }).order('id').range(page * 25, page * 25 + 24)) })
+  const assetIds = assets.data?.map(asset => asset.id) ?? []
+  const verification = useQuery({ queryKey: ['asset-verification', client.id, assetIds], enabled: assetIds.length > 0,
+    queryFn: async () => data(await db.from('asset_verifications').select('asset_id,scan_status')
+      .eq('organization_id', client.organization_id).eq('client_id', client.id).in('asset_id', assetIds)),
+  })
+  const pending = useQuery({ queryKey: ['pending-assets', client.id],
+    queryFn: async () => data(await db.from('asset_versions').select('id,original_name')
+      .eq('organization_id', client.organization_id).eq('client_id', client.id)
+      .is('ready_at', null).is('cleaned_at', null).order('created_at').limit(50)),
+  })
+  const scanText = { clean: 'Malware scan passed', infected: 'Malware detected', unavailable: 'Scanner unavailable', failed: 'Scan failed' }
   return <Panel title="Private asset library">
     <Notice error={assets.error} />
+    <Notice error={verification.error} />
+    <Notice error={pending.error} />
+    {!!assets.data?.length && <ActionForm label="Export asset manifest" onSave={() => downloadAssetManifest(db, client)} />}
     {assets.isPending && <p role="status">Loading assets…</p>}
     {assets.data?.length === 0 && <Empty>Attach an image to content to add it here.</Empty>}
-    <ul className="rows">{assets.data?.map(asset => <li key={asset.id}><div><strong>{asset.original_name}</strong>
-      <small>{asset.mime_type} · {Math.ceil(asset.byte_size / 1024)} KB · revision {asset.attached_revision}</small></div><Download db={db} asset={asset} /></li>)}</ul>
+    <ul className="rows">{assets.data?.map(asset => {
+      const scan = verification.data?.find(row => row.asset_id === asset.id)?.scan_status
+      return <li key={asset.id}><div><strong>{asset.original_name}</strong>
+      {scan && <small>{scanText[scan]}</small>}
+      <small>{asset.mime_type} · {Math.ceil(asset.byte_size / 1024)} KB · revision {asset.attached_revision}</small></div>
+      {scan !== 'infected' && <Download db={db} asset={asset} />}
+      {scan !== 'infected' && scan !== 'clean' && <ActionForm label="Verify stored file" success="Stored file metadata verified."
+        onSave={async () => {
+          const resultSession = await db.auth.getSession()
+          done(resultSession)
+          const { session } = resultSession.data
+          if (!session) throw new Error('Sign in to verify the stored file.')
+          const result = await fetch('/api/assets/' + asset.id + '/verify', {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' },
+            body: JSON.stringify({ organizationId: client.organization_id, clientId: client.id }),
+          })
+          if (!result.ok) {
+            const failure = await result.json().catch(() => null)
+            throw new Error(failure?.error ?? 'Media verification is currently unavailable.')
+          }
+        }} />}
+    </li>})}</ul>
     {(page > 0 || assets.data?.length === 25) && <div className="button-row"><button disabled={!page || assets.isPending} onClick={() => setPage(page - 1)}>Previous page</button>
       <button disabled={assets.data?.length !== 25} onClick={() => setPage(page + 1)}>Next page</button></div>}
+    {!!pending.data?.length && <section>
+      <h3>Incomplete uploads</h3>
+      <ul className="rows">{pending.data.map(asset => <li key={asset.id}><strong>{asset.original_name}</strong>
+        <ActionForm label="Discard incomplete upload" onSave={async () => {
+          const key = data(await db.rpc('abandon_asset', { asset: asset.id }))
+          done(await db.storage.from(bucket).remove([key]))
+          done(await db.rpc('finish_asset_cleanup', { asset: asset.id }))
+        }} />
+      </li>)}</ul>
+    </section>}
   </Panel>
 }
 

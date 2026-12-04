@@ -1,11 +1,12 @@
 # Run from the repository root. A pre-existing target is refused.
-param([ValidateSet('dev', 'clean', 'restore')][string]$Target = 'dev')
+param([ValidateSet('dev', 'clean', 'restore', 'media-check')][string]$Target = 'dev')
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $project, $port = switch ($Target) {
   'dev' { 'han_content_mega_phase2'; 55340 }
   'clean' { 'han_content_mega_phase2_clean'; 55350 }
   'restore' { 'han_content_mega_phase2_restore'; 55360 }
+  'media-check' { 'han_content_mega_phase2_media_check'; 55370 }
 }
 $root = ".recovery/mega-phase2-$Target"
 $configPath = "$root/supabase/config.jsonc"
@@ -24,7 +25,7 @@ if ($containers -match "_$project(?:\s|$)|:(?:$port|$apiPort|$dbPort)->" -or $vo
 
 $null = New-Item -ItemType Directory -Path "$root/supabase/migrations"
 $config = (Get-Content -Raw -LiteralPath 'supabase/config.jsonc').Replace('han_content_phase1', $project).
-  Replace('55321', "$apiPort").Replace('55322', "$dbPort").Replace('55320', "$port")
+  Replace('55321', "$apiPort").Replace('55322', "$dbPort").Replace('55320', "$port").Replace('"20MiB"', '"50MiB"')
 $parsed = $config | ConvertFrom-Json
 if ($parsed.project_id -ne $project -or $parsed.api.port -ne $apiPort -or
     $parsed.db.port -ne $dbPort -or $parsed.db.shadow_port -ne $port) { throw 'Invalid target configuration.' }

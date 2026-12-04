@@ -63,20 +63,21 @@ export function calendarMonth(month: string, timezone: string) {
   }
 }
 
-export const assetTypes = ['image/png', 'image/jpeg', 'image/webp'] as const
-export const assetLimit = 20 * 1024 * 1024
+export const assetTypes = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4'] as const
 const has = (data: Uint8Array, signature: number[], offset = 0) => signature.every((byte, index) => data[index + offset] === byte)
 
 export async function validateAsset(file: File) {
+  const assetLimit = (file.type === 'video/mp4' ? 50 : 20) * 1024 * 1024
   if (!assetTypes.some(type => type === file.type) || file.size < 1 || file.size > assetLimit || !file.name.trim() || file.name.length > 255) {
-    throw new Error('Choose a PNG, JPEG or WebP image up to 20 MB with a valid filename.')
+    throw new Error('Choose a PNG, JPEG or WebP up to 20 MiB or an MP4 up to 50 MiB with a valid filename.')
   }
   const data = await file.arrayBuffer()
   const header = new Uint8Array(data, 0, Math.min(12, data.byteLength))
   const valid = file.type === 'image/png' ? has(header, [137, 80, 78, 71, 13, 10, 26, 10])
     : file.type === 'image/jpeg' ? has(header, [255, 216, 255])
+    : file.type === 'video/mp4' ? header.length >= 12 && has(header, [102, 116, 121, 112], 4)
     : has(header, [82, 73, 70, 70]) && has(header, [87, 69, 66, 80], 8)
-  if (!valid) throw new Error('The file contents do not match the selected image format.')
+  if (!valid) throw new Error('The file contents do not match the selected media format.')
   const digest = await crypto.subtle.digest('SHA-256', data)
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }

@@ -2,6 +2,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { ProviderRegistry, providerName } from './providers.ts'
+import { InvalidMedia, type MediaVerifier } from './media.ts'
+import type { DriveConnection } from './drive-connection.ts'
+import { DriveError } from './drive.ts'
+import { driveImportRequest, readDriveImage } from './drive-import.ts'
 
 const scopeSchema = z.object({ organizationId: z.uuid(), clientId: z.uuid() })
 const createConnection = scopeSchema.extend({ connectionId: z.uuid(), provider: providerName, label: z.string().trim().min(1).max(120) }).strict()
@@ -44,12 +48,26 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   }
 }
 
-export function integrationApi(supabaseUrl: string, publishableKey: string, registry = new ProviderRegistry()) {
+export function integrationApi(supabaseUrl: string, publishableKey: string, registry = new ProviderRegistry(),
+  verify?: MediaVerifier, drive?: DriveConnection) {
   return createServer({ requestTimeout: 15000 }, async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
       const parts = url.pathname.split('/').filter(Boolean)
-      if (parts[0] !== 'api' || parts[1] !== 'integrations' || parts.length > 4) {
+      if (request.method === 'GET' && url.pathname === '/api/integrations/drive/callback') {
+        if (!drive) throw new HttpError(503, 'Google Drive is awaiting configuration')
+        const browser = request.headers.cookie?.split(';').map(cookie => cookie.trim())
+          .find(cookie => cookie.startsWith('han_drive_oauth='))?.slice('han_drive_oauth='.length)
+        response.setHeader('set-cookie', 'han_drive_oauth=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/api/integrations/drive/callback')
+        if (url.searchParams.has('error')) throw new HttpError(403, 'Google Drive authorization was declined')
+        const accepted = await drive.callback(url.searchParams.get('state'), browser, url.searchParams.get('code'))
+        if (!accepted) throw new HttpError(403, 'Google Drive authorization expired or was already used')
+        response.writeHead(303, { location: 'http://127.0.0.1:5173/?view=integrations', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' })
+        response.end()
+        return
+      }
+      const assetRoute = parts[1] === 'assets' && parts[3] === 'verify' && parts.length === 4 && request.method === 'POST'
+      if (parts[0] !== 'api' || (parts[1] !== 'integrations' && !assetRoute) || parts.length > 4) {
         throw new HttpError(404, 'Route not found')
       }
       const token = request.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1]
@@ -69,12 +87,32 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
       if (!owned.data) throw new HttpError(403, 'Client access required')
       const args = { org: scope.organizationId, client: scope.clientId }
 
+      if (assetRoute) {
+        if (!verify) throw new HttpError(503, 'Local media verification service is unavailable')
+        const assetId = z.uuid().parse(parts[2])
+        const [asset, claims] = await Promise.all([
+          db.from('asset_versions').select('object_key,mime_type,byte_size,sha256')
+            .eq('organization_id', args.org).eq('client_id', args.client).eq('id', assetId).not('ready_at', 'is', null).maybeSingle(),
+          db.auth.getClaims(token),
+        ])
+        if (asset.error || claims.error) throw new HttpError(503, 'Asset verification unavailable')
+        if (!asset.data || claims.data?.claims.sub !== identity.data.user.id) throw new HttpError(403, 'Asset access required')
+        const signed = await db.storage.from('han-content-private').createSignedUrl(asset.data.object_key, 60)
+        if (signed.error || !signed.data?.signedUrl) throw new HttpError(403, 'Private object access required')
+        await verify({
+          ...scope, assetId, actor: identity.data.user.id,
+          aal: String(claims.data.claims.aal ?? ''), signedUrl: signed.data.signedUrl,
+        }, { size: asset.data.byte_size, mime: asset.data.mime_type, sha256: asset.data.sha256 })
+        json(response, 200, { id: assetId })
+        return
+      }
+
       if (request.method === 'GET' && parts.length === 2) {
         const connections = await db.from('integration_connections')
           .select('id,provider,label,status,health,created_at,checked_at')
           .eq('organization_id', args.org).eq('client_id', args.client).order('created_at').order('id').limit(100)
         if (connections.error) throw new HttpError(503, 'Connections unavailable')
-        json(response, 200, { connections: connections.data, providers: registry.list() })
+        json(response, 200, { connections: connections.data, providers: registry.list(), driveAuthorizationConfigured: Boolean(drive) })
         return
       }
       if (request.method === 'POST' && parts.length === 2) {
@@ -84,7 +122,62 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
         return mutation(response, result, 201)
       }
       const connectionId = z.uuid().parse(parts[2])
+      if ((request.method === 'POST' && ['authorize-drive', 'import-drive'].includes(parts[3])) ||
+          (request.method === 'GET' && parts[3] === 'drive-files')) {
+        if (!drive) throw new HttpError(503, 'Google Drive is awaiting configuration')
+        const claims = await db.auth.getClaims(token)
+        if (claims.error || claims.data?.claims.sub !== identity.data.user.id) throw new HttpError(401, 'Session unavailable')
+        const actor = { ...scope, connectionId, actor: identity.data.user.id, aal: String(claims.data.claims.aal ?? '') }
+        if (parts[3] === 'import-drive') {
+          const input = driveImportRequest.parse(body)
+          const content = await db.from('content_items').select('id,status,revision').eq('id', input.contentId)
+            .eq('organization_id', args.org).eq('client_id', args.client).maybeSingle()
+          if (content.error) throw new HttpError(503, 'Content verification unavailable')
+          if (!content.data) throw new HttpError(403, 'Content access required')
+          if (content.data.revision !== input.revision || !['draft', 'planned', 'in_production'].includes(content.data.status)) {
+            throw new HttpError(409, 'Content revision is no longer editable')
+          }
+          const image = await readDriveImage(drive, actor, input.fileId)
+          const reserved = await db.rpc('reserve_asset', { item: input.contentId, expected_revision: input.revision,
+            asset_name: image.name, media_type: image.mime, asset_bytes: image.blob.size, digest: image.sha256 })
+          if (reserved.error || !reserved.data) throw new HttpError(409, 'Could not reserve the current revision asset')
+          const asset = Array.isArray(reserved.data) ? reserved.data[0] : reserved.data
+          const storage = db.storage.from('han-content-private')
+          if (!asset.ready_at) {
+            const uploaded = await storage.upload(asset.object_key, image.blob, { contentType: image.mime, upsert: false })
+            if (uploaded.error && uploaded.error.statusCode !== '409') throw new HttpError(503, 'Private upload failed')
+            const completed = await db.rpc('finish_asset', { asset: asset.id })
+            if (completed.error) throw new HttpError(409, 'The current revision no longer accepts this asset')
+          }
+          if (verify) {
+            const signed = await storage.createSignedUrl(asset.object_key, 60)
+            if (signed.error || !signed.data) throw new HttpError(403, 'Private object access required')
+            await verify({ ...scope, assetId: asset.id, actor: actor.actor, aal: actor.aal, signedUrl: signed.data.signedUrl },
+              { size: image.blob.size, mime: image.mime, sha256: image.sha256 })
+          }
+          await drive.linkAsset(actor, asset.id, image.source)
+          json(response, 201, { id: asset.id })
+        } else if (request.method === 'POST') {
+          const authorization = await drive.begin(actor)
+          response.setHeader('set-cookie', 'han_drive_oauth=' + authorization.browser +
+            '; HttpOnly; SameSite=Lax; Max-Age=600; Path=/api/integrations/drive/callback')
+          json(response, 200, { url: authorization.url })
+        } else {
+          const options = z.object({ folderId: z.string().max(256).optional(), pageToken: z.string().max(2048).optional() })
+            .parse(Object.fromEntries(url.searchParams))
+          json(response, 200, await drive.list(actor, options))
+        }
+        return
+      }
       if (request.method === 'DELETE' && parts.length === 3) {
+        const current = await db.from('integration_connections').select('provider,status').eq('organization_id', args.org)
+          .eq('client_id', args.client).eq('id', connectionId).maybeSingle()
+        if (current.error) throw new HttpError(503, 'Connection lookup unavailable')
+        if (drive && current.data?.provider === 'drive' && current.data.status === 'authorized') {
+          const claims = await db.auth.getClaims(token)
+          if (claims.error || claims.data?.claims.sub !== identity.data.user.id) throw new HttpError(401, 'Session unavailable')
+          await drive.revoke({ ...scope, connectionId, actor: identity.data.user.id, aal: String(claims.data.claims.aal ?? '') })
+        }
         return mutation(response, await db.rpc('change_integration', {
           ...args, action: 'disconnect', connection: connectionId,
         }), 200)
@@ -99,6 +192,8 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
     } catch (error) {
       if (error instanceof z.ZodError) json(response, 400, { error: 'Invalid request data' })
       else if (error instanceof HttpError) json(response, error.status, { error: error.message })
+      else if (error instanceof InvalidMedia) json(response, 422, { error: error.message })
+      else if (error instanceof DriveError) json(response, error.code === 'retry' ? 503 : 403, { error: error.message })
       else json(response, 500, { error: 'Request failed' })
     }
   })

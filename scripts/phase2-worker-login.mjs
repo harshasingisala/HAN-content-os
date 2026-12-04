@@ -34,15 +34,17 @@ function verifier(password) {
   return 'SCRAM-SHA-256$4096:' + salt.toString('base64') + '$' + stored + ':' + server
 }
 
-export function provisionPhase2Worker({ name = 'han_worker_' + randomUUID().replaceAll('-', ''), password = randomBytes(24).toString('base64url') } = {}) {
-  if (!/^han_worker_[a-z0-9_]{1,40}$/.test(name) || !/^[a-zA-Z0-9_-]{24,128}$/.test(password)) {
+export function provisionPhase2Worker({ name = 'han_worker_' + randomUUID().replaceAll('-', ''),
+  password = randomBytes(24).toString('base64url'), role = 'han_worker' } = {}) {
+  if (!['han_worker', 'han_media_verifier', 'han_drive_service'].includes(role) ||
+      !/^han_worker_[a-z0-9_]{1,40}$/.test(name) || !/^[a-zA-Z0-9_-]{24,128}$/.test(password)) {
     throw new Error('Supply a valid local worker login and a strong base64url password')
   }
   const { port, container, db } = target()
   if (docker(['port', container, '5432']) !== '127.0.0.1:' + port) throw new Error('Unexpected local worker target')
   const psql = ['exec', '-i', container, 'psql', '-X', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1']
   docker(psql, "begin; create role " + name + " login noinherit nosuperuser nobypassrls password '" +
-    verifier(password) + "'; grant han_worker to " + name + ' with inherit false; commit;')
+    verifier(password) + "'; grant " + role + ' to ' + name + ' with inherit false; commit;')
   db.username = name
   db.password = password
   const sql = postgres(db.href, { max: 1, connect_timeout: 5 })
@@ -53,8 +55,15 @@ export function provisionPhase2Worker({ name = 'han_worker_' + randomUUID().repl
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (!process.env.HAN_LOCAL_WORKER_PASSWORD) throw new Error('Supply HAN_LOCAL_WORKER_PASSWORD in the local environment')
-  const worker = provisionPhase2Worker({ name: 'han_worker_dev', password: process.env.HAN_LOCAL_WORKER_PASSWORD })
+  const selected = {
+    worker: ['han_worker_dev', process.env.HAN_LOCAL_WORKER_PASSWORD, 'han_worker'],
+    media: ['han_worker_media', process.env.HAN_LOCAL_MEDIA_PASSWORD, 'han_media_verifier'],
+    drive: ['han_worker_drive', process.env.HAN_LOCAL_DRIVE_PASSWORD, 'han_drive_service'],
+  }[process.argv[2] ?? 'worker']
+  if (!selected) throw new Error('Choose worker, media, or drive')
+  const [name, password, role] = selected
+  if (!password) throw new Error('Supply the local login password in the environment')
+  const worker = provisionPhase2Worker({ name, password, role })
   await worker.sql.end()
-  console.log('Created restricted login han_worker_dev on the verified Phase 2 database.')
+  console.log('Created restricted login ' + name + ' on the verified Phase 2 database.')
 }

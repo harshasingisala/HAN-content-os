@@ -52,7 +52,8 @@ function SignOut({ db }: { db: Db }) {
 }
 
 function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
-  const [page, setPage] = useState<Page>('Command Center')
+  const [page, setPage] = useState<Page>(() => new URLSearchParams(location.search).get('view') === 'integrations'
+    ? 'Integrations' : 'Command Center')
   const [orgChoice, setOrg] = useState('')
   const [clientChoice, setClient] = useState('')
   const [item, setItem] = useState<string | null>(null)
@@ -126,7 +127,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
       {client && page === 'Calendar' && <Calendar key={client.id} db={db} client={client} onOpen={goToItem} />}
       {client && page === 'Approvals' && <ContentList key={client.id} db={db} client={client} onOpen={goToItem} review />}
       {client && page === 'Assets' && <AssetLibrary key={client.id} db={db} client={client} />}
-      {client && page === 'Integrations' && <Integrations key={client.id} client={client} session={session} />}
+      {client && page === 'Integrations' && <Integrations key={client.id} db={db} client={client} session={session} />}
       {client && page === 'Activity' && <ActivityHistory key={client.id} db={db} client={client} />}
     </main>
   </div>

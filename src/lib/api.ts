@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Asset, Content, Database, Status } from './database'
+import type { Asset, Client, Content, Database, Status } from './database'
 import { validateAsset } from './domain'
+import { DetailedError, Upload } from 'tus-js-client'
 
 export type Db = SupabaseClient<Database>
 export const bucket = 'han-content-private'
@@ -40,9 +41,47 @@ export async function attachAsset(db: Db, content: Content, file: File) {
     media_type: file.type, asset_bytes: file.size, digest,
   }))
   if (asset.ready_at) return
+  if (file.size > 6 * 1024 * 1024) {
+    try {
+      await resumableUpload(db, asset, file)
+    } catch (error) {
+      if (!(error instanceof DetailedError) || error.originalResponse?.getStatus() !== 409) throw error
+    }
+    return done(await db.rpc('finish_asset', { asset: asset.id }))
+  }
   const result = await db.storage.from(bucket).upload(asset.object_key, file, { contentType: file.type, upsert: false })
   if (result.error && result.error.statusCode !== '409') throw result.error
   done(await db.rpc('finish_asset', { asset: asset.id }))
+}
+
+async function resumableUpload(db: Db, asset: Asset, file: File) {
+  const auth = await db.auth.getSession()
+  done(auth)
+  const session = auth.data.session
+  if (!session) throw new Error('Sign in to upload the file.')
+  const endpoint = new URL('/storage/v1/upload/resumable', import.meta.env.VITE_SUPABASE_URL)
+  const sameEndpoint = (value: string) => {
+    const url = new URL(value, endpoint)
+    return url.origin === endpoint.origin && (url.pathname === endpoint.pathname || url.pathname.startsWith(endpoint.pathname + '/'))
+  }
+  await new Promise<void>((resolve, reject) => {
+    const upload = new Upload(file, {
+      endpoint: endpoint.href, chunkSize: 6 * 1024 * 1024, retryDelays: [0, 1500, 3000, 10000],
+      metadata: { bucketName: bucket, objectName: asset.object_key, contentType: file.type },
+      headers: { authorization: 'Bearer ' + session.access_token, apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+      fingerprint: async () => ['han-media', endpoint.origin, session.user.id, asset.object_key, asset.sha256].join(':'),
+      removeFingerprintOnSuccess: true,
+      onBeforeRequest: request => {
+        if (!sameEndpoint(request.getURL())) throw new Error('Unexpected upload destination.')
+      },
+      onError: reject, onSuccess: () => resolve(),
+    })
+    upload.findPreviousUploads().then(previous => {
+      const matching = previous.find(entry => entry.uploadUrl && sameEndpoint(entry.uploadUrl))
+      if (matching) upload.resumeFromPreviousUpload(matching)
+      upload.start()
+    }).catch(reject)
+  })
 }
 
 export async function openAsset(db: Db, asset: Asset) {
@@ -51,4 +90,24 @@ export async function openAsset(db: Db, asset: Asset) {
   anchor.href = link.signedUrl
   anchor.rel = 'noreferrer'
   anchor.click()
+}
+
+export async function downloadAssetManifest(db: Db, client: Client) {
+  const assets: unknown[] = []
+  const scope = { org: client.organization_id, client: client.id }
+  let page = data(await db.rpc('asset_manifest', scope))
+  const snapshotAt = page.snapshotAt
+  assets.push(...page.assets)
+  while (page.nextAsset) {
+    page = data(await db.rpc('asset_manifest', { ...scope, after_asset: page.nextAsset, cutoff: snapshotAt }))
+    assets.push(...page.assets)
+  }
+  const blob = new Blob([JSON.stringify({ version: 1, organizationId: scope.org, clientId: scope.client, snapshotAt, assets }, null, 2)],
+    { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'han-asset-manifest-' + client.id + '.json'
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

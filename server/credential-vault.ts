@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import type { IntegrationContext, ProviderName } from './providers.ts'
 
-type CredentialContext = IntegrationContext & { provider: ProviderName }
+type CredentialContext = IntegrationContext & { provider: ProviderName; purpose?: 'oauth_verifier' | 'provider_token' }
 type Envelope = { keyVersion: string; nonce: Buffer; ciphertext: Buffer; tag: Buffer }
 const versionPattern = /^[a-zA-Z0-9_-]{1,64}$/
 const keyPattern = /^[A-Za-z0-9+/]{43}=$/
@@ -14,7 +14,7 @@ export interface CredentialVault {
 function binding(context: CredentialContext, keyVersion: string) {
   return Buffer.from(JSON.stringify([
     'han-integration-credential', keyVersion, context.organizationId,
-    context.clientId, context.connectionId, context.provider,
+    context.clientId, context.connectionId, context.provider, context.purpose ?? 'provider_token',
   ]))
 }
 

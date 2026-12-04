@@ -4,6 +4,10 @@
 
 On 2026-12-04, all four Phase 1 migrations and both Phase 1 integration and Chromium scenarios passed on the isolated Phase 2 development stack before upgrade. A repeat Chromium run passed with WSL kept awake after the first run lost its loopback connection. After applying the foundation migration to the populated development stack, lint, typecheck, build, five unit tests, three integration tests, and two Chromium tests passed. The new integration test exercises the trusted API, tenant denials, a restricted worker login, idempotency, and stale-fence rejection. The migration also applied on two empty Phase 2 stacks. Local security advisors reported no warnings on development and clean-install targets. The npm audit endpoint was unreachable in the sandbox.
 
+## Drive and private media verification
+
+The media migration chain applied both to the populated development database and to a new database at loopback port 55372. Security advisors reported no warnings on either. Local integration uses a fixture HTTP transport for Drive and a fixture malware verdict for quarantine. The browser scenario uploads a 21 MiB synthetic MP4 through the resumable endpoint. Production dependency audit passed after upgrading Zod. Live Google operations and a local ClamAV scan require configured provider access and a scanner respectively.
+
 Tested on Node 24.18.0, npm 11.16.0, Supabase CLI 3.4.0 and Docker 29.1.3 under Windows/WSL Ubuntu. The CLI help showed `db push` is local by default and `migration new` is local only. No project was linked.
 
 ## WSL setup

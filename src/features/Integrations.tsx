@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
+import { data, type Db } from '../lib/api'
 import type { Client } from '../lib/database'
 
 const listingSchema = z.object({
@@ -9,6 +11,7 @@ const listingSchema = z.object({
     id: z.uuid(), label: z.string(), provider: z.string(), status: z.string(), health: z.string(),
   })),
   providers: z.array(z.object({ provider: z.string() })),
+  driveAuthorizationConfigured: z.boolean(),
 })
 const labels: Record<string, string> = {
   drive: 'Google Drive', instagram: 'Instagram', facebook: 'Facebook Pages', linkedin: 'LinkedIn',
@@ -17,8 +20,65 @@ const labels: Record<string, string> = {
   reconnect_required: 'Reconnection required', unverified: 'Unverified', healthy: 'Healthy',
   degraded: 'Degraded', unavailable: 'Unavailable',
 }
+const drivePage = z.object({ files: z.array(z.object({ id: z.string(), name: z.string(), mimeType: z.string() })),
+  nextPageToken: z.string().optional() })
 
-export function Integrations({ client, session }: { client: Client; session: Session }) {
+function DriveFiles({ connectionId, actorId, db, client, load, importFile }: { connectionId: string; actorId: string;
+  db: Db; client: Client; load: (folderId?: string, pageToken?: string) => Promise<unknown>;
+  importFile: (fileId: string, contentId: string, revision: number) => Promise<unknown> }) {
+  const [parents, setParents] = useState<Array<{ id: string; name: string }>>([])
+  const [pageToken, setPageToken] = useState<string>()
+  const [open, setOpen] = useState(false)
+  const [selection, setSelection] = useState<{ id: string; name: string }>()
+  const folder = parents.at(-1)
+  const files = useQuery({
+    queryKey: ['drive-authorized-files', actorId, connectionId, folder?.id, pageToken],
+    enabled: open,
+    queryFn: async () => drivePage.parse(await load(folder?.id, pageToken)),
+  })
+  const editable = useQuery({
+    queryKey: ['drive-target-content', actorId, client.id],
+    enabled: Boolean(selection),
+    queryFn: async () => data(await db.from('content_items').select('id,title,revision').eq('client_id', client.id)
+      .eq('organization_id', client.organization_id).in('status', ['draft', 'planned', 'in_production'])
+      .order('updated_at', { ascending: false }).limit(100)),
+  })
+  return <div className="stack">
+    <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open}>
+      {open ? 'Hide Drive files' : 'Browse authorized Drive files'}
+    </button>
+    {open && <>
+      {folder && <button type="button" onClick={() => { setParents(parents.slice(0, -1)); setPageToken(undefined) }}>
+        Back from {folder.name}
+      </button>}
+      <Notice error={files.error} />
+      {files.isPending && <p role="status">Loading Drive files…</p>}
+      {files.data?.files.length === 0 && <Empty>No authorized files are visible in this folder.</Empty>}
+      <ul className="rows">{files.data?.files.map(file => <li key={file.id}>
+        {file.mimeType === 'application/vnd.google-apps.folder'
+          ? <button type="button" onClick={() => { setParents([...parents, file]); setPageToken(undefined) }}>{file.name}</button>
+          : <><span>{file.name}</span>{['image/png', 'image/jpeg', 'image/webp'].includes(file.mimeType) &&
+            <button type="button" onClick={() => setSelection(file)} aria-label={'Select ' + file.name + ' for import'}>Select for import</button>}</>}
+      </li>)}</ul>
+      {files.data?.nextPageToken && <button type="button" onClick={() => setPageToken(files.data?.nextPageToken)}>Next files</button>}
+      {selection && <div>
+        <Notice error={editable.error} />
+        {editable.data?.length === 0 && <Empty>Create or open editable content before importing a Drive image.</Empty>}
+        {!!editable.data?.length && <ActionForm label="Import image" success="Drive image imported." onSave={async form => {
+          const item = editable.data?.find(row => row.id === value(form, 'content'))
+          if (!item) throw new Error('Select an editable content revision.')
+          await importFile(selection.id, item.id, item.revision)
+        }}>
+          <p>{selection.name}</p>
+          <label>Attach to content<select name="content" required>{editable.data.map(item =>
+            <option key={item.id} value={item.id}>{item.title} · revision {item.revision}</option>)}</select></label>
+        </ActionForm>}
+      </div>}
+    </>}
+  </div>
+}
+
+export function Integrations({ client, session, db }: { client: Client; session: Session; db: Db }) {
   const scope = { organizationId: client.organization_id, clientId: client.id }
   const query = '?' + new URLSearchParams(scope)
   const request = async (path: string, method = 'GET', body?: object) => {
@@ -47,6 +107,21 @@ export function Integrations({ client, session }: { client: Client; session: Ses
         <div><strong>{connection.label}</strong><small>{labels[connection.provider] ?? connection.provider}</small></div>
         <div><span className="badge">{labels[connection.status] ?? connection.status}</span>
           <small>{labels[connection.health] ?? connection.health}</small></div>
+        {connection.provider === 'drive' && information.data?.driveAuthorizationConfigured &&
+          ['awaiting_authorization', 'reconnect_required'].includes(connection.status) &&
+          <ActionForm label="Authorize Google Drive" onSave={async () => {
+            const { url } = z.object({ url: z.url() }).parse(await request('/' + connection.id + '/authorize-drive', 'POST', scope))
+            if (new URL(url).origin !== 'https://accounts.google.com') throw new Error('Unexpected authorization provider')
+            location.assign(url)
+          }} />}
+        {connection.provider === 'drive' && connection.status === 'authorized' && <DriveFiles connectionId={connection.id}
+          actorId={session.user.id} db={db} client={client} importFile={(fileId, contentId, revision) =>
+            request('/' + connection.id + '/import-drive', 'POST', { ...scope, fileId, contentId, revision })} load={(folderId, pageToken) => {
+          const parameters = new URLSearchParams(scope)
+          if (folderId) parameters.set('folderId', folderId)
+          if (pageToken) parameters.set('pageToken', pageToken)
+          return request('/' + connection.id + '/drive-files?' + parameters)
+        }} />}
         {connection.status !== 'disconnected' && <ActionForm label="Disconnect" success="Connection disconnected."
           onSave={async () => { await request('/' + connection.id + query, 'DELETE'); await information.refetch() }} />}
       </li>)}</ul>

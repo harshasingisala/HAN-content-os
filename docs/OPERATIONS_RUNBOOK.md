@@ -8,6 +8,12 @@ Run `npm run dev:api` with the Phase 2 service URL and publishable key configure
 
 For the Phase 2 restore rehearsal, use two empty targets and run `scripts/test-local-recovery.ps1 -Stack mega_phase2`. Keep workers stopped during restore and review outstanding jobs before resuming execution. Store database dumps and the media manifest separately. Reauthorize connections after recovery until independent encrypted credential/key recovery is verified.
 
+### Drive and media
+
+Provision the local Drive and media-verification logins with `scripts/phase2-worker-login.mjs drive` and `scripts/phase2-worker-login.mjs media`. Supply their separate passwords through the local environment. See [Drive setup](INTEGRATIONS.md#google-drive-v3) and `.env.example` for server parameters. Configure `HAN_CLAMSCAN_PATH` to an installed, updated ClamAV scanner. Without it, stored-byte checks still run and the scan is recorded as unavailable. Detected malware blocks subsequent authenticated Storage reads. Previously issued signed links can remain valid until they expire.
+
+Phase 2 local stacks allow private MP4s up to 50 MiB. Images retain their 20 MiB limit. Uploads over 6 MiB use Supabase TUS. To recover an interruption, select the same file on the same editable revision. To discard an incomplete reservation, use the Asset Library. Cleanup leaves an auditable reservation record and never targets ready objects. Use the Asset Library manifest to inventory object keys, checksums and Drive references alongside an independent media copy. [Supabase resumable uploads](https://supabase.com/docs/guides/storage/uploads/resumable-uploads)
+
 Use [local setup and verification](TESTING.md) for Phase 1. The [database and media recovery drill](RECOVERY_TEST_LOCAL.md) exercised a separate loopback stack. Hosted promotion requires its own evidence.
 
 Before promotion identify owner, Git revision, backend project and frontend environment. Keep separate credentials and data for development, staging and production.

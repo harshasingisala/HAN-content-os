@@ -4,6 +4,7 @@ import postgres from 'postgres'
 import { localCredentialVault } from './credential-vault.ts'
 import { driveConnection } from './drive-connection.ts'
 import { GoogleDrive } from './drive.ts'
+import { aiRegistry } from './ai.ts'
 
 const url = new URL(process.env.HAN_API_SUPABASE_URL ?? '')
 const key = process.env.HAN_API_SUPABASE_PUBLISHABLE_KEY ?? ''
@@ -55,10 +56,24 @@ function driveService() {
   return driveConnection(driveSql, new GoogleDrive({ clientId, clientSecret, redirectUri }),
     localCredentialVault(version, JSON.parse(keys)))
 }
-const server = integrationApi(url.origin, key, undefined, verify, driveService())
-server.listen(8787, '127.0.0.1', () => {
-  process.stdout.write('HAN API listening on http://127.0.0.1:8787\n')
+const aiKeys={openai:process.env.HAN_OPENAI_API_KEY,gemini:process.env.HAN_GEMINI_API_KEY,anthropic:process.env.HAN_ANTHROPIC_API_KEY}
+const aiModels={openai:process.env.HAN_OPENAI_MODEL,gemini:process.env.HAN_GEMINI_MODEL,anthropic:process.env.HAN_ANTHROPIC_MODEL}
+const aiRates={openai:rate('HAN_OPENAI_INPUT_USD_PER_MILLION','HAN_OPENAI_OUTPUT_USD_PER_MILLION'),
+  gemini:rate('HAN_GEMINI_INPUT_USD_PER_MILLION','HAN_GEMINI_OUTPUT_USD_PER_MILLION'),
+  anthropic:rate('HAN_ANTHROPIC_INPUT_USD_PER_MILLION','HAN_ANTHROPIC_OUTPUT_USD_PER_MILLION')}
+function rate(inputName:string,outputName:string) {
+  const input=process.env[inputName],output=process.env[outputName]
+  if(!input&&!output)return undefined
+  if(!input||!output||!/^\d{1,6}(?:\.\d{1,6})?$/.test(input)||!/^\d{1,6}(?:\.\d{1,6})?$/.test(output))
+    throw new Error(`Configure both ${inputName} and ${outputName} as nonnegative USD per million tokens`)
+  return {input,output}
+}
+const api = integrationApi(url.origin,key,undefined,verify,driveService(),{adapters:aiRegistry(aiKeys),models:aiModels,
+  rates:Object.fromEntries(Object.entries(aiRates).filter((entry):entry is [string,{input:string;output:string}]=>Boolean(entry[1])))})
+api.listen(8787, '127.0.0.1', () => {
+  process.stdout.write(`HAN API listening on http://127.0.0.1:8787; live AI providers configured: ${[...Object.keys(aiModels)]
+    .filter(provider=>Boolean(aiKeys[provider as keyof typeof aiKeys]&&aiModels[provider as keyof typeof aiModels])).join(', ')||'none'}\n`)
 })
-process.once('SIGINT', () => server.close())
-process.once('SIGTERM', () => server.close())
-server.once('close', () => { void Promise.all([sql?.end({ timeout: 5 }), driveSql?.end({ timeout: 5 })]) })
+process.once('SIGINT', () => api.close())
+process.once('SIGTERM', () => api.close())
+api.once('close', () => { void Promise.all([sql?.end({ timeout: 5 }), driveSql?.end({ timeout: 5 })]) })

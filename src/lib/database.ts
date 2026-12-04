@@ -55,6 +55,10 @@ export type FinanceImportDuplicate = { row_number: number; existing_record: stri
 export type FinanceReconciliation = { id: string; batch_id: string; category: 'client_sales'|'marketing_cost'; version: number;
   currency_code: string; source_total: string; imported_total: string; source_count: number; imported_count: number;
   discrepancy: string; matched: boolean; note: string; reconciled_at: string }
+export type AiGeneration = Scope & { id: string; task: 'caption'|'adaptation'|'audit'; prompt_version: string; provider: 'openai'|'gemini'|'anthropic';
+  model: string; input_tokens: number|null; output_tokens: number|null; input_cost_usd: string|null; output_cost_usd: string|null; total_cost_usd: string|null;
+  output_data: Record<string,unknown>; review_status: 'pending'|'accepted'|'rejected';
+  requested_by: string; created_at: string; reviewed_by: string|null; reviewed_at: string|null }
 export type IntegrationConnection = Scope & { id: string; provider: string; label: string;
   status: 'awaiting_authorization' | 'authorized' | 'reconnect_required' | 'disconnected';
   health: 'unverified' | 'healthy' | 'degraded' | 'unavailable'; created_by: string; created_at: string }
@@ -88,6 +92,7 @@ export type Database = { public: {
       actor_id: string; note: string; created_at: string }>
     lead_activities: Table<LeadActivity>
     integration_connections: Table<IntegrationConnection>
+    ai_generations: Table<AiGeneration>
   }
   Views: Record<never, never>
   Functions: {
@@ -145,6 +150,10 @@ export type Database = { public: {
     finance_period_summary: { Args: { org: string; client: string; period_from: string; period_to: string }; Returns: FinanceSummary[] }
     finance_ledger_entries: { Args: { org: string; client: string; period_from: string; period_to: string }; Returns: FinanceLedgerEntry[] }
     finance_attribution_totals: { Args: { org: string; client: string; requested_run: string }; Returns: FinanceAttributionTotal[] }
+    record_ai_generation: { Args: { org: string; client: string; generation: string; task_name: string; prompt_rev: string;
+      selected_provider: string; selected_model: string; input_count: number|null; output_count: number|null; input_cost: string|null; output_cost: string|null;
+      result: Record<string,unknown> }; Returns: string }
+    review_ai_generation: { Args: { org: string; client: string; generation: string; decision: 'accepted'|'rejected' }; Returns: undefined }
   }
   Enums: { content_status: Status }
   CompositeTypes: Record<never, never>

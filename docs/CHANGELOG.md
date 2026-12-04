@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-05 · AI generation and human review foundation
+
+- Added server-only OpenAI Responses, Gemini Interactions and Anthropic Messages adapters with bounded payloads, fixed provider hosts, normalized usage, retry/error classification and JSON Schema validation.
+- Added versioned caption, platform adaptation and content audit prompts plus client-scoped persisted drafts and audited accept/reject review.
+- Added provider token-usage records and optional exact rate-based USD cost estimates; missing usage or prices remain unknown rather than zero.
+- Added an AI Studio workspace screen and provider key/model/rate names to `.env.example`. All live model execution remains awaiting local server configuration and API authorization.
+- Provider transport and schema contracts use synthetic mocked responses only; the migration and database integration test are pending isolated local Supabase access.
+
 ## 2026-12-05 · Finance and attribution foundation
 
 - Added an append-only, exact-decimal client ledger for sales, refunds and adjustments, plus separate marketing costs and linked lead touchpoints.

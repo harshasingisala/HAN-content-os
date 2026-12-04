@@ -8,6 +8,10 @@ CRM CSV parsing unit tests cover quoted commas/newlines, CRLF, normalization, in
 
 Unit tests cover exact six-decimal parsing/formatting, bounded CSV validation, external-reference requirements, all five attribution methods, exact micro-unit allocations and preservation of unattributed balances. The local database integration contract covers refund caps, adjustment math, currency isolation, duplicate preview, atomic/idempotent import, matched and mismatched reconciliation history, tenant denial and text-safe summary values. It has not run because WSL access is denied; the finance migration remains unapplied. Hosted or live financial sources were not connected.
 
+## AI verification
+
+Mocked provider contract tests cover fixed official hosts, server-side authorization headers, provider-specific structured output requests, response parsing, normalized usage, rate-limit classification, explicit-key requirements, JSON Schema checks and exact configured-rate cost arithmetic. A local database integration test covers scoped persisted drafts, pending review, accept/reject transitions, audit event persistence and cross-tenant denial. That database test has not run because WSL access is denied; the AI migration is unapplied. No live AI keys were configured or real model calls made.
+
 ## Analytics verification
 
 Earlier on 2026-12-05, the analytics migration chain through `20261204190333` applied to the isolated Phase 2 stack, and eight serialized integration tests plus the persisted-measurement Chromium workflow passed. A follow-up client-timezone migration (`20261204191203`) was added after the UTC/local-date boundary was reproduced. In this session, lint, typecheck, build, and all 17 unit tests pass, including the timezone-boundary unit case. The migration and database-backed integration/browser checks are currently blocked: even `wsl --list --verbose` returns `Wsl/E_ACCESSDENIED`, so the guarded stack script refuses to query or modify Docker. The new migration has not been applied. The eight prior integration passes do not verify this new migration. Provider HTTP tests use mocked responses only; live credentials and collection were not tested.

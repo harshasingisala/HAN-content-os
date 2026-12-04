@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { AiProviderError, aiPrompts, anthropicAdapter, exactTokenCostUsd, geminiAdapter, openAiAdapter, sumExactUsd } from '../../server/ai.ts'
+
+const schema={type:'object',additionalProperties:false,properties:{caption:{type:'string'},hashtags:{type:'array',items:{type:'string'}}},required:['caption','hashtags']}
+const request={model:'test-model',system:'System instruction',prompt:'Synthetic fixture only',outputSchema:schema}
+
+test('OpenAI Responses adapter uses a fixed host, no stored response, JSON schema and parses usage',async()=>{
+  let captured:RequestInit|undefined, url=''
+  const adapter=openAiAdapter('fixture-key',async(input,init)=>{
+    url=String(input);captured=init
+    return Response.json({id:'resp-fixture',model:'test-model',status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"caption":"Hello","hashtags":["#hello"]}'}]}],
+      usage:{input_tokens:10,output_tokens:5,total_tokens:15}})
+  })
+  const result=await adapter.generate(request)
+  assert.equal(url,'https://api.openai.com/v1/responses')
+  assert.equal((captured?.redirect),'error')
+  assert.equal(JSON.parse(String(captured?.body)).store,false)
+  assert.deepEqual(result.usage,{inputTokens:10,outputTokens:5,totalTokens:15})
+  assert.equal(result.providerRequestId,'resp-fixture')
+})
+
+test('Gemini Interactions adapter uses server key and structured output configuration',async()=>{
+  let captured:RequestInit|undefined
+  const adapter=geminiAdapter('fixture-key',async(_input,init)=>{
+    captured=init
+    return Response.json({id:'interaction-fixture',model:'test-model',status:'completed',steps:[{type:'model_output',content:[{type:'text',
+      text:'{"caption":"Hello","hashtags":[]}'}]}],usage:{total_tokens:15,total_input_tokens:10,total_output_tokens:5}})
+  })
+  const result=await adapter.generate(request)
+  const body=JSON.parse(String(captured?.body))
+  assert.equal((captured?.headers as Record<string,string>)['x-goog-api-key'],'fixture-key')
+  assert.equal(body.store,false)
+  assert.deepEqual(body.response_format,{type:'text',mime_type:'application/json',schema})
+  assert.equal(result.usage.totalTokens,15)
+})
+
+test('Anthropic adapter forces a validated tool schema and normalizes token usage',async()=>{
+  let captured:RequestInit|undefined
+  const adapter=anthropicAdapter('fixture-key',async(_input,init)=>{
+    captured=init
+    return Response.json({id:'msg-fixture',model:'test-model',stop_reason:'tool_use',content:[{type:'tool_use',input:{caption:'Hello',hashtags:[]}}],
+      usage:{input_tokens:8,output_tokens:3}})
+  })
+  const result=await adapter.generate(request)
+  const body=JSON.parse(String(captured?.body))
+  assert.equal((captured?.headers as Record<string,string>)['anthropic-version'],'2023-06-01')
+  assert.deepEqual(body.tool_choice,{type:'tool',name:'han_ai_output'})
+  assert.equal(result.usage.totalTokens,11)
+})
+
+test('all adapters reject schema-invalid output, classify provider limits and require explicit credentials',async()=>{
+  const badOpenAi=openAiAdapter('fixture',async()=>Response.json({id:'x',status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"caption":3,"unknown":true}'}]}]}))
+  await assert.rejects(()=>badOpenAi.generate(request),AiProviderError)
+  const limited=openAiAdapter('fixture',async()=>new Response('{}',{status:429,headers:{'retry-after':'4'}}))
+  await assert.rejects(()=>limited.generate(request),error=>error instanceof AiProviderError&&error.status==='rate_limited'&&error.retryAfterSeconds===4)
+  await assert.rejects(()=>openAiAdapter('').generate(request),error=>error instanceof AiProviderError&&error.status==='configuration')
+  const noUsage=openAiAdapter('fixture',async()=>Response.json({id:'x',status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{"caption":"Hello","hashtags":[]}'}]}]}))
+  assert.deepEqual((await noUsage.generate(request)).usage,{inputTokens:null,outputTokens:null,totalTokens:null})
+})
+
+test('versioned prompt catalog includes distinct client-safe tasks',()=>{
+  assert.deepEqual(Object.keys(aiPrompts),['caption','adaptation','audit'])
+  assert.ok(Object.values(aiPrompts).every(prompt=>/^\w+\.v\d+$/.test(prompt.version)))
+})
+
+test('AI provider costs use explicit decimal rates and never coerce money to floating point',()=>{
+  assert.equal(exactTokenCostUsd(1000,'1.25'),'0.00125')
+  assert.equal(exactTokenCostUsd(0,'99'),'0')
+  assert.equal(sumExactUsd('0.000000000001','0.000000000009'),'0.00000000001')
+  assert.throws(()=>exactTokenCostUsd(3,'-1'),/Invalid token pricing/)
+})

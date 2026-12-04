@@ -69,6 +69,7 @@ form + form { margin-top: .8rem; }
 .calendar-day.inactive { background: #f0f5f1; color: #6b7a70; }
 .calendar-event { padding: .35rem; width: 100%; text-align: left; font-size: .74rem; background: #e6f5ec; border: 0; margin-top: .3rem; overflow-wrap: anywhere; }
 .calendar-event small { display: block; }
+.ai-output { max-height: 32rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: .8rem; background: #f4f8f5; border-radius: 9px; }
 .auth-shell { display: grid; min-height: 100vh; place-items: center; padding: 1rem; background: radial-gradient(ellipse at 20% 0%, #cbe7d8, #edf3ee 65%); }
 .auth-card { width: min(100%, 430px); display: grid; gap: .9rem; background: #fff; border: 1px solid #d8e3dd; border-radius: 18px; padding: clamp(1.15rem, 5vw, 2rem); box-shadow: 0 12px 42px #16392714; }
 .skip { position: absolute; left: -999px; z-index: 1; }

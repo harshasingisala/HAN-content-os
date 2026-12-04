@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, done, type Db } from '../lib/api'
 import { duplicateKey, parseLeadCsv, type LeadImportRow } from '../lib/crm'
-import type { Campaign, Client, CrmStage, Lead, LeadActivity } from '../lib/database'
+import { createCrmIntakeSecret } from '../lib/crm-intake'
+import type { Campaign, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity } from '../lib/database'
 
 export function CRM({ db, client }: { db: Db; client: Client }) {
   const cache = useQueryClient()
@@ -14,6 +15,8 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
     .eq('organization_id', scope.org).eq('client_id', client.id).order('updated_at', { ascending: false }).limit(500)) as Lead[] })
   const campaigns = useQuery({ queryKey: ['crm-campaigns', client.id], queryFn: async () => data(await db.from('campaigns')
     .select('id,name').eq('organization_id', scope.org).eq('client_id', client.id).order('name').limit(200)) as Pick<Campaign,'id'|'name'>[] })
+  const intakeKeys=useQuery({queryKey:['crm-intake-keys',client.id],queryFn:async()=>data(await db.from('crm_intake_keys')
+    .select('*').eq('organization_id',scope.org).eq('client_id',client.id).order('created_at',{ascending:false}).limit(50)) as CrmIntakeKey[]})
   const [selected, setSelected] = useState('')
   const [failure, setFailure] = useState<unknown>(null)
   const [importRows, setImportRows] = useState<LeadImportRow[]>([])
@@ -21,6 +24,7 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
   const [importing, setImporting] = useState(false)
   const [importBatch, setImportBatch] = useState(() => crypto.randomUUID())
   const [importedCount, setImportedCount] = useState(0)
+  const [newIntakeSecret,setNewIntakeSecret]=useState('')
   const duplicateKeys = useMemo(() => new Set((leads.data ?? []).flatMap(row => [
     row.email ? duplicateKey(row.email, null) : '', row.phone ? duplicateKey(null, row.phone) : '',
   ].filter(Boolean))), [leads.data])
@@ -77,6 +81,11 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
     } catch (error) { setFailure(error) }
     finally { setImporting(false); await cache.invalidateQueries({ queryKey: ['crm-leads', client.id] }) }
   }
+  async function createIntakeKey(form:FormData){
+    const {secret,secretHash}=await createCrmIntakeSecret(),keyId=crypto.randomUUID()
+    done(await db.rpc('create_crm_intake_key',{...scope,key_id:keyId,secret_hash:secretHash,key_label:value(form,'key_label').trim(),campaign:value(form,'intake_campaign')||null}))
+    setNewIntakeSecret(`${keyId}.${secret}`);await intakeKeys.refetch()
+  }
   return <div className="stack">
     <div className="columns">
       <Panel title="Add a lead"><ActionForm label="Save lead" onSave={addLead} success="Lead saved with source and campaign attribution.">
@@ -113,6 +122,22 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
       </Panel>
     </div>
     <Notice error={stages.error} /><Notice error={leads.error} />
+    <Panel title="Signed website intake"><p>Create a client scoped HMAC key for a website backend. The raw key is shown once; it is never stored or sent to the database. Requests are replay protected, idempotent per request ID and limited to 30 accepted leads per minute per key. Duplicate email or phone matches are retained with a manual review link.</p>
+      <ActionForm label="Create signing key" success="Signing key created. Copy it into the website server's secret store now." onSave={createIntakeKey}>
+        <label>Key label<input name="key_label" required maxLength={80} placeholder="Website contact form" /></label>
+        <label>Campaign binding<select name="intake_campaign"><option value="">Allow campaign ID in signed payload</option>{campaigns.data?.map(campaign=><option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
+      </ActionForm>
+      {newIntakeSecret&&<div className="notice"><strong>Copy this value now. It cannot be recovered.</strong><p><code>{newIntakeSecret}</code></p><label>Supabase RPC endpoint<input readOnly value={`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/rpc/ingest_signed_crm_lead`} /></label></div>}
+      <Notice error={intakeKeys.error}/><ul className="rows">{intakeKeys.data?.map(key=><li key={key.id}><div><strong>{key.label}</strong><small>{key.campaign_id?campaigns.data?.find(c=>c.id===key.campaign_id)?.name??'Bound campaign':'Any accessible signed campaign'}</small>
+        <small>{key.revoked_at?'Revoked':key.last_used_at?`Last used ${new Date(key.last_used_at).toLocaleString()}`:'No accepted leads yet'}</small></div>
+        {!key.revoked_at&&<button type="button" onClick={async()=>{done(await db.rpc('revoke_crm_intake_key',{...scope,key_id:key.id}));await intakeKeys.refetch()}}>Revoke</button>}</li>)}</ul>
+      <details><summary>Website backend signing example</summary><pre><code>{`const rawBody = JSON.stringify({name:'Example',email:'lead@example.test',utm_source:'website'});
+const [keyId, secret] = process.env.HAN_CRM_INTAKE_KEY.split('.');
+const derivedKey = createHash('sha256').update(Buffer.from(secret, 'base64url')).digest();
+const sentAt = Date.now(), requestId = randomUUID();
+const signature = createHmac('sha256', derivedKey).update(sentAt + '.' + requestId + '.' + rawBody).digest('hex');
+await fetch(process.env.SUPABASE_URL + '/rest/v1/rpc/ingest_signed_crm_lead', {method:'POST',headers:{apikey:process.env.SUPABASE_PUBLISHABLE_KEY,'content-type':'application/json'},body:JSON.stringify({p_key_id:keyId,p_sent_at:sentAt,p_request_id:requestId,p_signature:signature,p_raw_body:rawBody})});`}</code></pre></details>
+    </Panel>
     <Panel title="Configure pipeline"><p>Stages apply only to this workspace. Renaming or ordering existing stages is reserved to preserve lead history; new stages are appended.</p>
       <ActionForm label="Add stage" onSave={async form => done(await db.rpc('crm_add_stage', { ...scope, stage_label: value(form, 'stage_label').trim() }))}
         success="Pipeline stage added."><label>Stage name<input name="stage_label" required maxLength={60} /></label></ActionForm></Panel>

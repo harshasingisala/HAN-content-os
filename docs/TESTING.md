@@ -2,7 +2,7 @@
 
 ## CRM verification
 
-CRM CSV parsing unit tests cover quoted commas/newlines, CRLF, normalization, invalid contacts, malformed headers, byte/row limits and duplicate keys. Tenant isolation, campaign linkage, activity completion, configurable stages, atomic imports, duplicate overrides, idempotency and rollback have a local integration contract test, but it could not run in this session because WSL returns `Wsl/E_ACCESSDENIED`. The CRM migration is unapplied. Signed public intake and tracked redirect endpoints are not implemented yet.
+CRM CSV parsing unit tests cover quoted commas/newlines, CRLF, normalization, invalid contacts, malformed headers, byte/row limits and duplicate keys. Web intake key generation and exact raw-body HMAC signing have unit tests. Database contract tests cover tenant isolation, campaign linkage, activity completion, configurable stages, atomic imports, duplicate overrides, signed intake, replay idempotency, touchpoint persistence, revocation and rollback. They could not run because WSL returns `Wsl/E_ACCESSDENIED`; the signed-intake migration is unapplied. No hosted or public live intake was tested.
 
 ## Finance verification
 

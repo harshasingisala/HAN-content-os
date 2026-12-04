@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 · Signed website lead intake
+
+- Added tenant/campaign-scoped HMAC key management with one-time secret display and audited revocation; only the derived digest is stored.
+- Added public signed lead intake with five-minute request age, exact raw-body signatures, replay-safe request IDs, a per-key 30-per-minute limit and duplicate linkage.
+- Intake records a stage-history entry, lead, campaign/UTM attribution touchpoint and transactional outbox event in one database transaction.
+- Added CRM key-management UI, backend integration instructions and unit/database contract tests. The migration and database contract remain unverified because local WSL access is denied.
+
 ## 2026-12-05 · Signed n8n automation delivery
 
 - Added tenant-scoped event subscriptions with disabled-by-default configuration and an explicit signed challenge before activation.

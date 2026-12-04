@@ -66,6 +66,10 @@ export type IntegrationConnection = Scope & { id: string; provider: string; labe
   health: 'unverified' | 'healthy' | 'degraded' | 'unavailable'; created_by: string; created_at: string }
 export type WebhookSubscription = Scope & { id:string;connection_id:string;target_url:string;event_types:string[];
   status:'awaiting_authorization'|'active'|'paused';created_by:string;created_at:string;updated_at:string }
+export type CrmIntakeKey=Scope & {id:string;campaign_id:string|null;label:string;created_by:string;created_at:string;
+  last_used_at:string|null;revoked_at:string|null}
+export type LeadTouchpoint=Scope & {id:string;lead_id:string;campaign_id:string|null;occurred_at:string;source:string;utm_source:string|null;
+  utm_medium:string|null;utm_campaign:string|null;utm_term:string|null;utm_content:string|null;recorded_by:string;created_at:string}
 
 type Table<Row, Insert = never, Update = never> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] }
 export type Database = { public: {
@@ -100,6 +104,8 @@ export type Database = { public: {
     report_snapshots: Table<ReportSnapshot>
     report_export_audit: Table<{ id: string; organization_id: string; client_id: string; report_id: string; export_format: 'csv'|'pdf'; actor_id: string; created_at: string }>
     webhook_subscriptions: Table<WebhookSubscription>
+    crm_intake_keys: Table<CrmIntakeKey>
+    lead_touchpoints: Table<LeadTouchpoint>
   }
   Views: Record<never, never>
   Functions: {
@@ -137,6 +143,9 @@ export type Database = { public: {
     crm_complete_activity: { Args: { org: string; client: string; lead: string; activity: string }; Returns: undefined }
     crm_import_leads: { Args: { org: string; client: string; batch: string;
       records: Array<Record<string, string | boolean | null>> }; Returns: string[] }
+    create_crm_intake_key: { Args: { org:string;client:string;key_id:string;secret_hash:string;key_label:string;campaign?:string|null }; Returns:string }
+    revoke_crm_intake_key: { Args: { org:string;client:string;key_id:string }; Returns:undefined }
+    ingest_signed_crm_lead: { Args: { p_key_id:string;p_sent_at:number;p_request_id:string;p_signature:string;p_raw_body:string }; Returns:string }
     record_financial_transaction: { Args: { org: string; client: string; transaction_type: string; occurred: string; currency: string;
       amount_value: number | string; original?: string | null; lead?: string | null; campaign?: string | null; source?: string;
       external_ref?: string | null; memo?: string }; Returns: string }

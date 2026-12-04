@@ -1,5 +1,9 @@
 # Phase 1 testing
 
+## Manual and automatic publishing verification
+
+On 2026-12-04, the 11 unit tests, lint, typecheck and production build passed. Six isolated local integration tests passed, including exact variant approval, stale revision denial, unauthorized client denial, idempotent manual confirmation, restricted worker delivery, one confirmed LinkedIn fixture post and one ambiguous Facebook fixture response. Two Chromium scenarios passed, including the persisted manual publication workflow. Fixtures use synthetic accounts and transport responses; no social connection or real post was created. The publishing migrations were applied to the populated local `mega_phase2` database. No hosted target was linked or modified.
+
 ## Mega Phase 2 foundation verification
 
 On 2026-12-04, all four Phase 1 migrations and both Phase 1 integration and Chromium scenarios passed on the isolated Phase 2 development stack before upgrade. A repeat Chromium run passed with WSL kept awake after the first run lost its loopback connection. After applying the foundation migration to the populated development stack, lint, typecheck, build, five unit tests, three integration tests, and two Chromium tests passed. The new integration test exercises the trusted API, tenant denials, a restricted worker login, idempotency, and stale-fence rejection. The migration also applied on two empty Phase 2 stacks. Local security advisors reported no warnings on development and clean-install targets. The npm audit endpoint was unreachable in the sandbox.

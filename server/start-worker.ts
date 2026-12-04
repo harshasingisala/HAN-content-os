@@ -2,6 +2,8 @@ import postgres from 'postgres'
 import { setTimeout as delay } from 'node:timers/promises'
 import { ProviderRegistry } from './providers.ts'
 import { runNextJob } from './worker.ts'
+import { localCredentialVault } from './credential-vault.ts'
+import { socialPublishing } from './social-publishing.ts'
 
 const url = new URL(process.env.HAN_WORKER_DATABASE_URL ?? '')
 if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== '127.0.0.1' ||
@@ -10,6 +12,10 @@ if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== '12
 }
 const sql = postgres(url.href, { max: 1, connect_timeout: 5, idle_timeout: 5, max_lifetime: 60 })
 const registry = new ProviderRegistry()
+const version = process.env.HAN_CREDENTIAL_KEY_VERSION
+const keys = process.env.HAN_CREDENTIAL_KEYS
+if (Boolean(version) !== Boolean(keys)) throw new Error('Supply both the active credential version and local keyring')
+const social = version && keys ? { vault: localCredentialVault(version, JSON.parse(keys)), publisher: socialPublishing() } : undefined
 const log = (entry: object) => process.stdout.write(JSON.stringify(entry) + '\n')
 const stopping = new AbortController()
 process.once('SIGINT', () => stopping.abort())
@@ -24,7 +30,7 @@ try {
   while (!stopping.signal.aborted) {
     let processed = false
     try {
-      processed = await runNextJob(sql, registry, log)
+      processed = await runNextJob(sql, registry, log, social)
     } catch {
       log({ outcome: 'worker_database_error' })
     }

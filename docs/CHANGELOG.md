@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 · Publishing
+
+- Added immutable per-destination copy versions tied to an exact reviewed content revision and ready media versions.
+- Added manual schedule, calendar, confirmation, private evidence and immutable activity history.
+- Added a durable Facebook Page and LinkedIn company text delivery path with job leases, fencing, rate-limit retries and ambiguous-outcome reconciliation. Instagram and YouTube clients remain contract-tested capabilities until their media workflows are dispatched.
+
 ## 2026-12-04 · Drive and private media
 
 - Added tenant-scoped Google Drive authorization, folder and file browsing, and private image imports with version provenance.

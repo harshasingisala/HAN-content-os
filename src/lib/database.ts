@@ -64,6 +64,8 @@ export type ReportSnapshot = Scope & { id: string; report_kind: 'internal'|'clie
 export type IntegrationConnection = Scope & { id: string; provider: string; label: string;
   status: 'awaiting_authorization' | 'authorized' | 'reconnect_required' | 'disconnected';
   health: 'unverified' | 'healthy' | 'degraded' | 'unavailable'; created_by: string; created_at: string }
+export type WebhookSubscription = Scope & { id:string;connection_id:string;target_url:string;event_types:string[];
+  status:'awaiting_authorization'|'active'|'paused';created_by:string;created_at:string;updated_at:string }
 
 type Table<Row, Insert = never, Update = never> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] }
 export type Database = { public: {
@@ -97,6 +99,7 @@ export type Database = { public: {
     ai_generations: Table<AiGeneration>
     report_snapshots: Table<ReportSnapshot>
     report_export_audit: Table<{ id: string; organization_id: string; client_id: string; report_id: string; export_format: 'csv'|'pdf'; actor_id: string; created_at: string }>
+    webhook_subscriptions: Table<WebhookSubscription>
   }
   Views: Record<never, never>
   Functions: {
@@ -161,6 +164,7 @@ export type Database = { public: {
     create_report_snapshot: { Args: { org: string; client: string; report: string; report_kind: 'internal'|'client_safe';
       period_from: string; period_to: string }; Returns: string }
     record_report_export: { Args: { org: string; client: string; report: string; format: 'csv'|'pdf' }; Returns: string }
+    configure_n8n_webhook: { Args: { org:string;client:string;connection:string;target:string;events:string[] }; Returns:string }
   }
   Enums: { content_status: Status }
   CompositeTypes: Record<never, never>

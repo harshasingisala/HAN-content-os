@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, type Db } from '../lib/api'
 import type { Client } from '../lib/database'
+import type { WebhookSubscription } from '../lib/database'
 
 const listingSchema = z.object({
   connections: z.array(z.object({
@@ -22,6 +23,37 @@ const labels: Record<string, string> = {
 }
 const drivePage = z.object({ files: z.array(z.object({ id: z.string(), name: z.string(), mimeType: z.string() })),
   nextPageToken: z.string().optional() })
+
+const eventChoices=['content.created','content.revised','asset.attached','crm.lead_created','crm.lead_stage_changed','crm.activity_recorded',
+  'crm.follow_up_completed','finance.transaction_recorded','finance.cost_recorded','finance.imported','finance.import_reconciled',
+  'finance.attribution_calculated','ai.generation_created','ai.generation_reviewed','report.snapshot_created','publication.confirm','job.dead']
+
+function N8nSetup({connectionId,client,db,request,refresh}:{connectionId:string;client:Client;db:Db;
+  request:(path:string,method?:string,body?:object)=>Promise<unknown>;refresh:()=>Promise<unknown>}){
+  const scope={org:client.organization_id,client:client.id},subscription=useQuery({queryKey:['n8n-subscription',client.id,connectionId],queryFn:async()=>{
+    const result=await db.from('webhook_subscriptions').select('*').eq('organization_id',scope.org).eq('client_id',client.id)
+      .eq('connection_id',connectionId).maybeSingle();if(result.error)throw result.error
+    return result.data as WebhookSubscription|null
+  }})
+  return <Panel title="n8n event delivery"><p>Delivery remains off until the signed challenge succeeds. The trusted worker signs every event and retries with a stable idempotency key.</p>
+    <ActionForm label="Save n8n endpoint" reset={false} success="Endpoint saved; awaiting signed challenge verification." onSave={async form=>{
+      const events=form.getAll('events').map(String)
+      if(!events.length)throw new Error('Select at least one event type.')
+      const target=value(form,'target_url').trim(),url=new URL(target)
+      if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw new Error('Use an HTTPS webhook URL without credentials, query or fragment.')
+      const result=await db.rpc('configure_n8n_webhook',{...scope,connection:connectionId,target,events});if(result.error)throw result.error
+      await subscription.refetch()
+    }}><label>Webhook URL<input type="url" name="target_url" defaultValue={subscription.data?.target_url??''} required maxLength={2048}/></label>
+      <fieldset><legend>Events</legend><div className="event-options">{eventChoices.map(event=><label key={event}><input type="checkbox" name="events" value={event}
+        defaultChecked={subscription.data?.event_types.includes(event)??['crm.lead_created','publication.confirm'].includes(event)}/>{event}</label>)}</div></fieldset>
+    </ActionForm><Notice error={subscription.error}/>
+    {subscription.data&&<><p>Delivery state: <strong>{subscription.data.status==='active'?'Authorized and active':'Awaiting signed verification'}</strong></p>
+      {subscription.data.status!=='active'&&<ActionForm label="Verify signed endpoint and activate" success="Signed challenge verified; event delivery is active." onSave={async()=>{
+        await request('/'+connectionId+'/verify-n8n','POST',{organizationId:scope.org,clientId:scope.client})
+        await subscription.refetch();await refresh()
+      }}/>}</>}
+  </Panel>
+}
 
 function DriveFiles({ connectionId, actorId, db, client, load, importFile }: { connectionId: string; actorId: string;
   db: Db; client: Client; load: (folderId?: string, pageToken?: string) => Promise<unknown>;
@@ -122,6 +154,8 @@ export function Integrations({ client, session, db }: { client: Client; session:
           if (pageToken) parameters.set('pageToken', pageToken)
           return request('/' + connection.id + '/drive-files?' + parameters)
         }} />}
+        {connection.provider==='n8n'&&connection.status!=='disconnected'&&<N8nSetup connectionId={connection.id} client={client} db={db} request={request}
+          refresh={()=>information.refetch()} />}
         {connection.status !== 'disconnected' && <ActionForm label="Disconnect" success="Connection disconnected."
           onSave={async () => { await request('/' + connection.id + query, 'DELETE'); await information.refetch() }} />}
       </li>)}</ul>

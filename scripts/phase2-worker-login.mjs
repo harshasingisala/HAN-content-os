@@ -36,7 +36,7 @@ function verifier(password) {
 
 export function provisionPhase2Worker({ name = 'han_worker_' + randomUUID().replaceAll('-', ''),
   password = randomBytes(24).toString('base64url'), role = 'han_worker' } = {}) {
-  if (!['han_worker', 'han_media_verifier', 'han_drive_service'].includes(role) ||
+  if (!['han_worker', 'han_media_verifier', 'han_drive_service', 'han_n8n_service'].includes(role) ||
       !/^han_worker_[a-z0-9_]{1,40}$/.test(name) || !/^[a-zA-Z0-9_-]{24,128}$/.test(password)) {
     throw new Error('Supply a valid local worker login and a strong base64url password')
   }
@@ -59,8 +59,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     worker: ['han_worker_dev', process.env.HAN_LOCAL_WORKER_PASSWORD, 'han_worker'],
     media: ['han_worker_media', process.env.HAN_LOCAL_MEDIA_PASSWORD, 'han_media_verifier'],
     drive: ['han_worker_drive', process.env.HAN_LOCAL_DRIVE_PASSWORD, 'han_drive_service'],
+    n8n: ['han_worker_n8n', process.env.HAN_LOCAL_N8N_PASSWORD, 'han_n8n_service'],
   }[process.argv[2] ?? 'worker']
-  if (!selected) throw new Error('Choose worker, media, or drive')
+  if (!selected) throw new Error('Choose worker, media, drive, or n8n')
   const [name, password, role] = selected
   if (!password) throw new Error('Supply the local login password in the environment')
   const worker = provisionPhase2Worker({ name, password, role })

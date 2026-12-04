@@ -49,6 +49,18 @@ if (driveSql) {
     throw new Error('Drive operations require an unprivileged login with han_drive_service membership')
   }
 }
+const webhookDb=process.env.HAN_N8N_DATABASE_URL?new URL(process.env.HAN_N8N_DATABASE_URL):undefined
+if(webhookDb&&(!['postgres:','postgresql:'].includes(webhookDb.protocol)||webhookDb.hostname!=='127.0.0.1'||webhookDb.port!=='55342'||
+  webhookDb.search||webhookDb.hash||!webhookDb.username||!webhookDb.password||webhookDb.pathname!=='/postgres'))
+  throw new Error('Set HAN_N8N_DATABASE_URL to the restricted isolated Phase 2 webhook activation login')
+const webhookSql=webhookDb?postgres(webhookDb.href,{max:2,connect_timeout:5,idle_timeout:5}):undefined
+if(webhookSql){
+  const [role]=await webhookSql`select rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication,
+    pg_has_role(session_user,'han_n8n_service','MEMBER') as webhook_member from pg_roles where rolname=session_user`
+  if(!role?.webhook_member||role.rolsuper||role.rolbypassrls||role.rolcreaterole||role.rolcreatedb||role.rolreplication){
+    await webhookSql.end({timeout:1});throw new Error('Webhook activation requires an unprivileged login with han_n8n_service membership')
+  }
+}
 function driveService() {
   const [clientId, clientSecret, redirectUri, version, keys] = driveSettings
   if (!driveSql || !clientId || !clientSecret || !redirectUri || !version || !keys) return undefined
@@ -61,6 +73,15 @@ const aiModels={openai:process.env.HAN_OPENAI_MODEL,gemini:process.env.HAN_GEMIN
 const aiRates={openai:rate('HAN_OPENAI_INPUT_USD_PER_MILLION','HAN_OPENAI_OUTPUT_USD_PER_MILLION'),
   gemini:rate('HAN_GEMINI_INPUT_USD_PER_MILLION','HAN_GEMINI_OUTPUT_USD_PER_MILLION'),
   anthropic:rate('HAN_ANTHROPIC_INPUT_USD_PER_MILLION','HAN_ANTHROPIC_OUTPUT_USD_PER_MILLION')}
+const webhookKey=process.env.HAN_WEBHOOK_SIGNING_KEY
+const webhookHosts=(process.env.HAN_WEBHOOK_ALLOWED_HOSTS??'').split(',').map(host=>host.trim().toLowerCase()).filter(Boolean)
+let webhook: {secret:Buffer;allowedHosts:string[]}|undefined
+if(webhookKey||webhookHosts.length){
+  const secret=Buffer.from(webhookKey??'','base64')
+  if(!webhookKey||secret.length!==32||secret.toString('base64')!==webhookKey||!webhookHosts.length||webhookHosts.some(host=>!/^([a-z0-9-]+\.)*[a-z0-9-]+$/.test(host)))
+    throw new Error('Configure a base64 32-byte webhook signing key and exact allowed hostnames together')
+  webhook={secret,allowedHosts:webhookHosts}
+}
 function rate(inputName:string,outputName:string) {
   const input=process.env[inputName],output=process.env[outputName]
   if(!input&&!output)return undefined
@@ -69,11 +90,19 @@ function rate(inputName:string,outputName:string) {
   return {input,output}
 }
 const api = integrationApi(url.origin,key,undefined,verify,driveService(),{adapters:aiRegistry(aiKeys),models:aiModels,
-  rates:Object.fromEntries(Object.entries(aiRates).filter((entry):entry is [string,{input:string;output:string}]=>Boolean(entry[1])))})
+  rates:Object.fromEntries(Object.entries(aiRates).filter((entry):entry is [string,{input:string;output:string}]=>Boolean(entry[1])))},webhook&&webhookSql?{
+    secret:webhook.secret,allowedHosts:webhook.allowedHosts,activate:async input=>{
+      if(!webhookSql)throw new Error('Restricted webhook database login unavailable')
+      await webhookSql.begin(async transaction=>{
+        await transaction.unsafe('set local role han_n8n_service')
+        await transaction.unsafe('select han_jobs.activate_n8n_webhook($1,$2,$3,$4,$5)',
+          [input.organizationId,input.clientId,input.connectionId,input.actorId,input.aal])
+      })
+    }}:undefined)
 api.listen(8787, '127.0.0.1', () => {
   process.stdout.write(`HAN API listening on http://127.0.0.1:8787; live AI providers configured: ${[...Object.keys(aiModels)]
     .filter(provider=>Boolean(aiKeys[provider as keyof typeof aiKeys]&&aiModels[provider as keyof typeof aiModels])).join(', ')||'none'}\n`)
 })
 process.once('SIGINT', () => api.close())
 process.once('SIGTERM', () => api.close())
-api.once('close', () => { void Promise.all([sql?.end({ timeout: 5 }), driveSql?.end({ timeout: 5 })]) })
+api.once('close', () => { void Promise.all([sql?.end({ timeout: 5 }), driveSql?.end({ timeout: 5 }),webhookSql?.end({timeout:5})]) })

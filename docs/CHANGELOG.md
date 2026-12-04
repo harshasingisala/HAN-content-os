@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 · Signed n8n automation delivery
+
+- Added tenant-scoped event subscriptions with disabled-by-default configuration and an explicit signed challenge before activation.
+- Added transactional outbox fan-out into durable fenced jobs, stable event idempotency, HMAC signatures, bounded retries, dead-letter handling and delivery-attempt history.
+- Added exact host allowlists and a restricted local database role for connection activation; n8n never becomes authoritative for application state.
+- Added signature/replay validation and mock transport contracts. Live n8n delivery and the database migration remain unverified pending isolated local runtime access and n8n setup.
+
 ## 2026-12-05 · Persisted reports and audited exports
 
 - Added database-generated immutable internal/client-safe report snapshots over persisted analytics, publishing, client finance and latest overlapping attribution records.

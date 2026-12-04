@@ -7,6 +7,7 @@ import type { DriveConnection } from './drive-connection.ts'
 import { DriveError } from './drive.ts'
 import { driveImportRequest, readDriveImage } from './drive-import.ts'
 import { aiPrompts, AiProviderError, exactTokenCostUsd, sumExactUsd, type AiProvider } from './ai.ts'
+import { verifyWebhookEndpoint } from './webhooks.ts'
 
 const scopeSchema = z.object({ organizationId: z.uuid(), clientId: z.uuid() })
 const createConnection = scopeSchema.extend({ connectionId: z.uuid(), provider: providerName, label: z.string().trim().min(1).max(120) }).strict()
@@ -50,7 +51,8 @@ async function readBody(request: IncomingMessage, limit = 8192): Promise<unknown
 
 export function integrationApi(supabaseUrl: string, publishableKey: string, registry = new ProviderRegistry(),
   verify?: MediaVerifier, drive?: DriveConnection, ai?: { adapters: Map<AiProvider,import('./ai.ts').AiAdapter>; models: Partial<Record<AiProvider,string>>;
-    rates?: Partial<Record<AiProvider,{input:string;output:string}>> }) {
+  rates?: Partial<Record<AiProvider,{input:string;output:string}>> }, webhook?:{secret:Buffer;allowedHosts:readonly string[];
+    activate:(input:{organizationId:string;clientId:string;connectionId:string;actorId:string;aal:string})=>Promise<void>}) {
   return createServer({ requestTimeout: 15000 }, async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
@@ -216,6 +218,22 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
         return mutation(response, await db.rpc('request_integration_check', {
           ...args, connection: connectionId, request_id: input.requestId,
         }), 202)
+      }
+      if(request.method==='POST'&&parts[3]==='verify-n8n'){
+        if(!webhook)throw new HttpError(503,'Signed n8n verification is awaiting local server configuration')
+        const current=await db.from('webhook_subscriptions').select('target_url,status').eq('organization_id',args.org)
+          .eq('client_id',args.client).eq('connection_id',connectionId).maybeSingle()
+        if(current.error)throw new HttpError(503,'Webhook subscription lookup unavailable')
+        if(!current.data)throw new HttpError(404,'Configure a webhook endpoint before verifying it')
+        const claims=await db.auth.getClaims(token)
+        if(claims.error||claims.data?.claims.sub!==identity.data.user.id)throw new HttpError(401,'Session unavailable')
+        if(!webhook.activate)throw new HttpError(503,'Restricted automation database login is unavailable')
+        const accepted=await verifyWebhookEndpoint(current.data.target_url,webhook.allowedHosts,webhook.secret,connectionId)
+        if(!accepted)throw new HttpError(502,'n8n challenge response was not verified')
+        await webhook.activate({organizationId:args.org,clientId:args.client,connectionId,actorId:identity.data.user.id,
+          aal:String(claims.data.claims.aal??'')})
+        json(response,200,{id:connectionId,status:'authorized'})
+        return
       }
       throw new HttpError(404, 'Route not found')
     } catch (error) {

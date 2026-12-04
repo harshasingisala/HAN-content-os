@@ -5,6 +5,7 @@ import type { CredentialVault } from './credential-vault.ts'
 import { providerName, ProviderRegistry, type HealthResult } from './providers.ts'
 import { PublishingError, socialPublishing, type PublishedPost } from './social-publishing.ts'
 import { AnalyticsProviderError, analyticsCollectors, type NormalizedObservation } from './analytics.ts'
+import { deliverWebhook } from './webhooks.ts'
 
 type ClaimedJob = {
   job_id: string
@@ -30,8 +31,9 @@ export function retryDelay(attempt: number, providerDelay = 0): number {
 
 type SocialOptions = { vault: CredentialVault; publisher?: ReturnType<typeof socialPublishing>;
   analytics?: ReturnType<typeof analyticsCollectors> }
+export type WebhookRuntime={secret:Buffer;allowedHosts:readonly string[];transport?:typeof fetch}
 
-export async function runNextJob(sql: Sql, registry: ProviderRegistry, log: (entry: object) => void, social?: SocialOptions) {
+export async function runNextJob(sql: Sql, registry: ProviderRegistry, log: (entry: object) => void, social?: SocialOptions,webhooks?:WebhookRuntime) {
   const [job] = await sql.begin(async transaction => {
     await transaction.unsafe('set local role han_worker')
     return transaction.unsafe<ClaimedJob[]>('select * from han_jobs.claim()')
@@ -59,6 +61,25 @@ export async function runNextJob(sql: Sql, registry: ProviderRegistry, log: (ent
     log({ jobId: job.job_id, correlationId: job.correlation_id, outcome: accepted ? result.status : 'lease_lost' })
     return true
   }
+  if(job.kind==='webhook.deliver'){
+    const [dispatch]=await sql.begin(async transaction=>{
+      await transaction.unsafe('set local role han_worker')
+      return transaction.unsafe<WebhookDispatch[]>('select * from han_jobs.begin_webhook($1,$2)',[job.job_id,job.fence])
+    })
+    const result=dispatch?.decision==='deliver'&&webhooks
+      ?await deliverWebhook(dispatch.target_url,webhooks.allowedHosts,webhooks.secret,dispatch.outbox_id,
+        {eventId:dispatch.outbox_id,eventType:dispatch.event_type,organizationId:dispatch.organization_id,clientId:dispatch.client_id,
+          occurredAt:dispatch.occurred_at,payload:dispatch.payload},webhooks.transport)
+      :{status:'blocked' as const,code:dispatch?.decision==='deliver'?'webhook_signing_unavailable':'webhook_dispatch_unavailable',httpStatus:null}
+    const delay=result.status==='retry'?retryDelay(job.attempt,result.retryAfterSeconds):0
+    const [{accepted}]=await sql.begin(async transaction=>{
+      await transaction.unsafe('set local role han_worker')
+      return transaction.unsafe<{accepted:boolean}[]>('select han_jobs.finish_webhook($1,$2,$3,$4,$5,$6) as accepted',
+        [job.job_id,job.fence,result.status,result.code,delay,result.httpStatus])
+    })
+    log({jobId:job.job_id,correlationId:job.correlation_id,outcome:accepted?result.status:'lease_lost'})
+    return true
+  }
 
   const result = await execute(sql, registry, job)
   const retry = result.status === 'retry' ? retryDelay(job.attempt, result.retryAfterSeconds) : 0
@@ -70,6 +91,9 @@ export async function runNextJob(sql: Sql, registry: ProviderRegistry, log: (ent
   log({ jobId: job.job_id, correlationId: job.correlation_id, outcome: accepted ? result.status : 'lease_lost' })
   return true
 }
+
+type WebhookDispatch={decision:string;organization_id:string;client_id:string;connection_id:string;subscription_id:string;outbox_id:string;
+  target_url:string;event_type:string;payload:Record<string,unknown>;occurred_at:string}
 
 type Dispatch = {
   decision: string; organization_id: string; client_id: string; connection_id: string; account_reference: string;

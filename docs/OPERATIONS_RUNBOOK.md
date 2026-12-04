@@ -8,6 +8,8 @@ Run `npm run dev:api` with the Phase 2 service URL and publishable key configure
 
 For the Phase 2 restore rehearsal, use two empty targets and run `scripts/test-local-recovery.ps1 -Stack mega_phase2`. Keep workers stopped during restore and review outstanding jobs before resuming execution. Store database dumps and the media manifest separately. Reauthorize connections after recovery until independent encrypted credential/key recovery is verified.
 
+For n8n delivery, provision the separate activation login with `HAN_LOCAL_N8N_PASSWORD`, set `HAN_N8N_DATABASE_URL` only for the trusted API, and configure the same random base64 32-byte `HAN_WEBHOOK_SIGNING_KEY` in the API and worker environments. Set exact DNS hostnames in `HAN_WEBHOOK_ALLOWED_HOSTS`. Configure an HTTPS webhook in the Integrations screen and activate it only after the signed challenge response succeeds. Use `scripts/phase2-worker-login.mjs n8n` only against the verified isolated Phase 2 stack; never put its password in the browser or source control.
+
 ### Drive and media
 
 Provision the local Drive and media-verification logins with `scripts/phase2-worker-login.mjs drive` and `scripts/phase2-worker-login.mjs media`. Supply their separate passwords through the local environment. See [Drive setup](INTEGRATIONS.md#google-drive-v3) and `.env.example` for server parameters. Configure `HAN_CLAMSCAN_PATH` to an installed, updated ClamAV scanner. Without it, stored-byte checks still run and the scan is recorded as unavailable. Detected malware blocks subsequent authenticated Storage reads. Previously issued signed links can remain valid until they expire.

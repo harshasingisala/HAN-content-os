@@ -1,6 +1,6 @@
 # Roadmap
 
-Mega Phase 2 covers milestones 2–5 as one product milestone. The isolated runtime, integration foundation, and local Drive/media workflows are implemented. Next is exact-variant publishing, followed by analytics, CRM, finance, AI, reports, automation, and Command Center integration.
+Mega Phase 2 covers milestones 2–5 as one product milestone. The isolated runtime, integration foundation, Drive/media, publishing, analytics, CRM, and finance/attribution workflows are implemented locally. The next dependency is signed CRM intake/tracking, followed by AI, reports, automation and Command Center hardening. Local DB-backed verification is temporarily blocked by WSL access denial.
 
 | Milestone | Dependency and exit |
 | --- | --- |

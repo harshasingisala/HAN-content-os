@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-05 · Finance and attribution foundation
+
+- Added an append-only, exact-decimal client ledger for sales, refunds and adjustments, plus separate marketing costs and linked lead touchpoints.
+- Added atomic idempotent CSV import, client-currency-separated summaries, text-preserved decimal outputs and client-local date windows.
+- Added immutable calculation runs and first-touch, last-touch, linear, position-based and campaign-specific attribution with exact micro-unit remainder distribution and explicit unattributed revenue.
+- Kept client sales distinct from HAN service revenue. Migration and database-backed tests await isolated local Supabase access.
+- Disclosed that attribution groups by original sale date and applies linked refunds/adjustments through calculation time, while ledger net sales group by transaction date.
+- Added cross-import external-reference duplicate previews and versioned source-total/count reconciliation for sales and marketing-cost imports.
+
 ## 2026-12-05 · CRM foundation
 
 - Added tenant-scoped lead records, workspace-configurable pipeline stages, immutable stage history, follow-up activities, campaign and UTM fields.

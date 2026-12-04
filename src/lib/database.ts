@@ -44,6 +44,17 @@ export type Lead = { id: string; organization_id: string; client_id: string; sta
   utm_term: string | null; utm_content: string | null; duplicate_of: string | null; created_at: string; updated_at: string; converted_at: string | null }
 export type LeadActivity = { id: string; organization_id: string; client_id: string; lead_id: string; actor_id: string;
   kind: 'note' | 'call' | 'email' | 'meeting' | 'follow_up'; body: string; due_at: string | null; completed_at: string | null; created_at: string }
+export type FinanceSummary = { currency_code: string; gross_sales: string; refunds: string; adjustments: string; net_sales: string;
+  marketing_cost: string; attributed_revenue: string | null; unattributed_revenue: string | null; attribution_run_id: string | null; attribution_model: string | null }
+export type FinanceLedgerEntry = { entry_id: string; entry_type: string; occurred_at: string; currency_code: string; amount: string;
+  source: string; external_reference: string | null; original_transaction_id: string | null; lead_id: string | null;
+  campaign_id: string | null; memo: string | null }
+export type FinanceAttributionTotal = { campaign_id: string | null; currency_code: string; unattributed: boolean;
+  allocated_revenue: string; transaction_count: number }
+export type FinanceImportDuplicate = { row_number: number; existing_record: string; existing_kind: string }
+export type FinanceReconciliation = { id: string; batch_id: string; category: 'client_sales'|'marketing_cost'; version: number;
+  currency_code: string; source_total: string; imported_total: string; source_count: number; imported_count: number;
+  discrepancy: string; matched: boolean; note: string; reconciled_at: string }
 export type IntegrationConnection = Scope & { id: string; provider: string; label: string;
   status: 'awaiting_authorization' | 'authorized' | 'reconnect_required' | 'disconnected';
   health: 'unverified' | 'healthy' | 'degraded' | 'unavailable'; created_by: string; created_at: string }
@@ -114,6 +125,26 @@ export type Database = { public: {
     crm_complete_activity: { Args: { org: string; client: string; lead: string; activity: string }; Returns: undefined }
     crm_import_leads: { Args: { org: string; client: string; batch: string;
       records: Array<Record<string, string | boolean | null>> }; Returns: string[] }
+    record_financial_transaction: { Args: { org: string; client: string; transaction_type: string; occurred: string; currency: string;
+      amount_value: number | string; original?: string | null; lead?: string | null; campaign?: string | null; source?: string;
+      external_ref?: string | null; memo?: string }; Returns: string }
+    record_marketing_cost: { Args: { org: string; client: string; incurred: string; currency: string; amount_value: number | string;
+      source?: string; campaign?: string | null; external_ref?: string | null; memo?: string }; Returns: string }
+    record_lead_touchpoint: { Args: { org: string; client: string; lead: string; campaign?: string | null; occurred?: string;
+      source?: string; utm_source?: string | null; utm_medium?: string | null; utm_campaign?: string | null;
+      utm_term?: string | null; utm_content?: string | null }; Returns: string }
+    import_finance_records: { Args: { org: string; client: string; batch: string;
+      records: Array<Record<string, string | null>> }; Returns: string[] }
+    finance_import_preview: { Args: { org: string; client: string; records: Array<Record<string, string | null>> };
+      Returns: FinanceImportDuplicate[] }
+    reconcile_finance_import: { Args: { org: string; client: string; batch: string; category: string; currency: string;
+      source_total: number | string; source_count: number; note?: string }; Returns: string }
+    finance_reconciliation_history: { Args: { org: string; client: string; batch: string }; Returns: FinanceReconciliation[] }
+    run_revenue_attribution: { Args: { org: string; client: string; run: string; model: string; period_from: string;
+      period_to: string; focus_campaign?: string | null }; Returns: number }
+    finance_period_summary: { Args: { org: string; client: string; period_from: string; period_to: string }; Returns: FinanceSummary[] }
+    finance_ledger_entries: { Args: { org: string; client: string; period_from: string; period_to: string }; Returns: FinanceLedgerEntry[] }
+    finance_attribution_totals: { Args: { org: string; client: string; requested_run: string }; Returns: FinanceAttributionTotal[] }
   }
   Enums: { content_status: Status }
   CompositeTypes: Record<never, never>

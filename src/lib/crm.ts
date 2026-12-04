@@ -7,7 +7,7 @@ export type LeadImportRow = { row: number; name: string; email: string | null; p
 const headers = ['name','email','phone','company','source','campaign','utm_source','utm_medium','utm_campaign','utm_term','utm_content']
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function parseRows(csv: string): string[][] {
+export function parseCsvRows(csv: string): string[][] {
   const rows: string[][] = []
   let row: string[] = [], cell = '', quoted = false
   for (let i = 0; i < csv.length; i++) {
@@ -33,7 +33,7 @@ function parseRows(csv: string): string[][] {
 
 export function parseLeadCsv(csv: string, maxRows = 500): LeadImportRow[] {
   if (new TextEncoder().encode(csv).byteLength > 2 * 1024 * 1024) throw new Error('CSV must be 2 MiB or smaller.')
-  const rows = parseRows(csv)
+  const rows = parseCsvRows(csv)
   if (!rows.length) throw new Error('CSV must include the documented header row.')
   const columns = rows[0].map(value => value.trim().toLowerCase())
   if (columns.join('|') !== headers.join('|')) throw new Error('CSV headers must be: ' + headers.join(', '))

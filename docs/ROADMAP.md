@@ -1,0 +1,23 @@
+# Roadmap
+
+| Milestone | Dependency and exit |
+| --- | --- |
+| 0. Initialization | Read sources, inventory workspace and available infrastructure, document gaps and preservation assumptions. Project source and production inventory remain unverified. |
+| 1. Secure calendar workflow | Resolve canonical repository and isolated development/staging targets. Provision owners and scoped administrators. Deliver one complete workflow below. Validate migration and recovery against disposable/staging environments. |
+| 2. Operational breadth | Build on stable content and asset IDs. Add Drive, resumable upload, asset versions, production board, notifications, search, tenant export and manual publishing tracker. |
+| 3. Publishing and analytics | Requires approved account and scopes, durable jobs, media preparation and retry controls. Ship one adapter and historical, source-labeled snapshots. |
+| 4. CRM and revenue | Requires event and import identity, privacy/retention decisions and reconciled money definitions. Ship manual/imported sales, lead touchpoints, versioned attribution and financial reporting. |
+| 5. Intelligence and scale | Requires sufficient measured data and reviewed AI terms. Add benchmarks, AI audits, scheduled client reports and broader recovery/portability drills. Reassess scale using observed load. |
+
+## First vertical slice
+
+A provisioned owner creates a client and campaign. A scoped administrator creates a draft, attaches one private Supabase Storage asset, assigns one task to a directory record and submits for internal review. An authorized reviewer approves the current revision. The item appears in the client calendar at an explicit scheduled time, and its approval and changes are auditable. A reviewer can request revision, and an edited submitted revision requires a fresh approval. Use the same path for HAN and client workspaces.
+
+- Provision identities and use trusted active roles. Deny anonymous users, inactive members, other organizations and admins scoped only to a different client. Confirm owner permissions, no public signup and MFA handling.
+- Persist the workflow through reload. Validate parent ownership, required input, valid transitions and revision identity. A failed upload or transition must leave recoverable, consistent records.
+- Use one private upload with validated MIME and size, checksum and short-lived download access. Verify cross-client access fails even with known IDs and paths.
+- Use a client timezone and bounded calendar window. Verify schedule display across a local date boundary and include loading, empty, error and keyboard-accessible states.
+- Prove audit entries match committed changes, including actor, client, revision and timestamps. Ensure users cannot forge approval or modify its audit history.
+- Pass local checks and staging smoke, review migration clean/upgrade results, and demonstrate recovery of representative database records plus one media object with checksum. Set release monitoring and recovery ownership before production.
+
+Drive OAuth, automatic/manual publishing operations, metrics, financial data and client portals fall outside this slice. Milestone 2 adds the manual publishing tracker before provider automation.

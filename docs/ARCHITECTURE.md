@@ -1,0 +1,11 @@
+# Architecture
+
+## Observed on 2026-12-04
+
+The supplied workspace had no app, dependency manifest, migration, CI or deploy configuration. No verified source-to-deployment link exists. The candidate HAN-OS Supabase project returned no public tables, recorded migrations or Edge Functions. See the [audit](INITIALIZATION_AUDIT.md) for coverage limits.
+
+## Target from the master specification
+
+React, Vite and TypeScript provide the internal UI. TanStack Query handles server state and Zod validates boundaries. Supabase Auth identifies provisioned administrators. PostgreSQL stores canonical records and enforces grants, RLS, referential integrity and workflow transitions. Private Storage holds media. Edge Functions handle privileged provider work as needed. Vercel is the planned frontend host.
+
+Use a modular monolith with domains for identity, clients, planning, assets, production, review, publishing, analytics, CRM, finance, reporting and operations. Keep rules in typed services and database constraints. Durable job records own asynchronous state. n8n coordinates external workflows and notifications. Provider adapters expose capabilities, permissions, rate limits and errors. Calendar queries use bounded date ranges and client timezones. Introduce queue partitioning or further services only after measuring need.

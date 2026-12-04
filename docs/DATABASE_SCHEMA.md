@@ -6,6 +6,7 @@
 | [20261204135801](../supabase/migrations/20261204135801_content_workflow_and_audit.sql) | Campaigns, content, revisions, tasks, approvals, audit, calendar indexes, audited state transitions. |
 | [20261204140110](../supabase/migrations/20261204140110_private_content_assets.sql) | Private bucket, immutable object paths, attachment versions, reservation/finalization RPCs and object policies. |
 | [20261204140916](../supabase/migrations/20261204140916_enforce_enrolled_admin_mfa.sql) | An enrolled administrator must present an AAL2 session before policy or RPC access. |
+| [20261204151254](../supabase/migrations/20261204151254_mega_phase2_integration_foundation.sql) | Scoped integration connections, private credential envelopes, durable jobs and attempts, transactional outbox, and restricted worker functions. |
 
 Client-owned foreign keys include organization and client scope. Assignments use an organization-scoped directory foreign key. Deletion is restricted and no application DELETE grants are exposed. Authenticated table grants are independent from RLS and narrow writable columns. Trusted bootstrap owns organization, membership and client grant provisioning. An active owner can create and configure clients. Active administrators can operate only on assigned clients. Directory records are readable within their active organization and only owners can add records.
 

@@ -4,6 +4,8 @@
 
 Phase 1 uses React, Vite, TypeScript, TanStack Query and Zod over Supabase Auth, PostgREST, PostgreSQL and private Storage. The browser uses an authenticated session with explicit RLS and grant checks. Changes to review state and upload finalization run in database transactions. The application accepts only a loopback Supabase URL in this phase. [Schema and migrations](DATABASE_SCHEMA.md)
 
+The Phase 2 integration API verifies bearer identity with Supabase Auth and checks client visibility with the same session. Connection RPCs enforce active membership, explicit client authorization, and enrolled MFA. PostgreSQL commits integration audit and outbox events with the corresponding state changes. The separate worker assumes the restricted `han_worker` role within short claim and completion transactions. Job fences expire after 60 seconds.
+
 ## Initialization baseline on 2026-12-04
 
 The supplied workspace had no app, dependency manifest, migration, CI or deploy configuration. No verified source-to-deployment link exists. The candidate HAN-OS Supabase project returned no public tables, recorded migrations or Edge Functions. See the [audit](INITIALIZATION_AUDIT.md) for coverage limits.

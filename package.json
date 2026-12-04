@@ -8,6 +8,8 @@
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "dev:api": "node --experimental-strip-types server/start-api.ts",
+    "dev:worker": "node --experimental-strip-types server/start-worker.ts",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

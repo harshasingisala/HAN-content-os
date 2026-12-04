@@ -11,8 +11,11 @@ function loopback(value, protocols, port) {
 }
 
 export function localEnvironment() {
-  const api = loopback(process.env.HAN_TEST_API_URL, ['http:'], 55321).replace(/\/$/, '')
-  const db = loopback(process.env.HAN_TEST_DB_URL, ['postgres:', 'postgresql:'], 55322)
+  const profiles = { phase1: [55321, 55322], mega_phase2: [55341, 55342], mega_phase2_clean: [55351, 55352] }
+  const ports = profiles[process.env.HAN_TEST_STACK ?? 'phase1']
+  if (!ports) throw new Error('Unknown local test profile.')
+  const api = loopback(process.env.HAN_TEST_API_URL, ['http:'], ports[0]).replace(/\/$/, '')
+  const db = loopback(process.env.HAN_TEST_DB_URL, ['postgres:', 'postgresql:'], ports[1])
   const publicKey = process.env.HAN_TEST_PUBLIC_KEY
   const serviceKey = process.env.HAN_TEST_SERVICE_KEY
   if (!publicKey || !serviceKey || publicKey === serviceKey) throw new Error('Set separate local publishable and service credentials.')

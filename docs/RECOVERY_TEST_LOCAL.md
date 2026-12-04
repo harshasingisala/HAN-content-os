@@ -1,5 +1,7 @@
 # Local database and media recovery rehearsal
 
+The Mega Phase 2 foundation rehearsal used new loopback stacks `han_content_mega_phase2_clean` (55351/55352) and `han_content_mega_phase2_restore` (55361/55362). It restored representative sign-in, content, private media and its audit record, integration connection metadata, and a matching transactional outbox event. Media SHA-256 matched. The synthetic fixture, backup, and validation took approximately three seconds after startup. Provider credentials and full Auth state are outside this rehearsal.
+
 Executed 2026-12-04. Result: passed. This rehearsal used synthetic data only.
 
 - Source: `han_content_phase1` on loopback API 55321 and database 55322. Target: separately named `han_content_restore` on loopback API 55331 and database 55332. Verified Docker published both stacks only on 127.0.0.1.

@@ -1,5 +1,9 @@
 # Phase 1 testing
 
+## Mega Phase 2 foundation verification
+
+On 2026-12-04, all four Phase 1 migrations and both Phase 1 integration and Chromium scenarios passed on the isolated Phase 2 development stack before upgrade. A repeat Chromium run passed with WSL kept awake after the first run lost its loopback connection. After applying the foundation migration to the populated development stack, lint, typecheck, build, five unit tests, three integration tests, and two Chromium tests passed. The new integration test exercises the trusted API, tenant denials, a restricted worker login, idempotency, and stale-fence rejection. The migration also applied on two empty Phase 2 stacks. Local security advisors reported no warnings on development and clean-install targets. The npm audit endpoint was unreachable in the sandbox.
+
 Tested on Node 24.18.0, npm 11.16.0, Supabase CLI 3.4.0 and Docker 29.1.3 under Windows/WSL Ubuntu. The CLI help showed `db push` is local by default and `migration new` is local only. No project was linked.
 
 ## WSL setup

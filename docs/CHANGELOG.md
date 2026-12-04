@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-04 · Mega Phase 2 foundation
+
+- Added isolated Phase 2 stack tooling and endpoint checks.
+- Added scoped integration connection management, an API boundary, a restricted worker login, fenced attempts, bounded retries, a transactional outbox, and versioned local AES-GCM encryption.
+- Made provider capability and authorization state explicit in the workspace.
+
 ## 2026-12-04 • Phase 1
 
 - Added local sign-in, workspace and campaign setup, content revision workflow, private image uploads, team assignments, calendar, internal approvals, application settings and audit history.

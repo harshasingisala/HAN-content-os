@@ -4,6 +4,7 @@ import { ProviderRegistry } from './providers.ts'
 import { runNextJob } from './worker.ts'
 import { localCredentialVault } from './credential-vault.ts'
 import { socialPublishing } from './social-publishing.ts'
+import { analyticsCollectors } from './analytics.ts'
 
 const url = new URL(process.env.HAN_WORKER_DATABASE_URL ?? '')
 if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== '127.0.0.1' ||
@@ -15,7 +16,8 @@ const registry = new ProviderRegistry()
 const version = process.env.HAN_CREDENTIAL_KEY_VERSION
 const keys = process.env.HAN_CREDENTIAL_KEYS
 if (Boolean(version) !== Boolean(keys)) throw new Error('Supply both the active credential version and local keyring')
-const social = version && keys ? { vault: localCredentialVault(version, JSON.parse(keys)), publisher: socialPublishing() } : undefined
+const social = version && keys ? { vault: localCredentialVault(version, JSON.parse(keys)),
+  publisher: socialPublishing(), analytics: analyticsCollectors() } : undefined
 const log = (entry: object) => process.stdout.write(JSON.stringify(entry) + '\n')
 const stopping = new AbortController()
 process.once('SIGINT', () => stopping.abort())

@@ -15,7 +15,7 @@
     "lint": "eslint .",
     "test": "node --experimental-strip-types --test tests/unit/*.test.ts",
     "test:e2e": "playwright test",
-    "test:integration": "node --test tests/integration/*.test.mjs"
+    "test:integration": "node --test --test-concurrency=1 tests/integration/*.test.mjs"
   },
   "dependencies": {
     "@js-temporal/polyfill": "0.5.1",

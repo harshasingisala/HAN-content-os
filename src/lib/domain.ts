@@ -42,6 +42,10 @@ export function localDate(utc: string, timezone: string) {
   return Temporal.Instant.from(utc).toZonedDateTimeISO(timezone).toPlainDate().toString()
 }
 
+export function todayInTimezone(timezone: string) {
+  return Temporal.Now.plainDateISO(timezone).toString()
+}
+
 export function formatLocal(utc: string, timezone: string) {
   return new Intl.DateTimeFormat(undefined, { timeZone: timezone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(utc))
 }

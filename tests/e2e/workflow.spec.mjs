@@ -81,6 +81,12 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await page.getByLabel('Post URL').fill('https://www.linkedin.com/feed/update/synthetic-browser')
     await page.getByRole('button', { name: 'Confirm manual publication' }).click()
     await expect(page.getByText('Manually confirmed', { exact: true })).toBeVisible()
+    await openPage('Analytics')
+    await page.getByLabel('Metric').selectOption('impressions')
+    await page.getByLabel('Value').fill('1234')
+    await page.getByRole('button', { name: 'Save manual measurement' }).click()
+    await expect(page.getByText('Manual measurement saved.')).toBeVisible()
+    await expect(page.getByText('1,234 count', { exact: true })).toBeVisible()
   }
   await openPage('Calendar')
   const entry = page.getByRole('button', { name: /Launch creative v2/ })

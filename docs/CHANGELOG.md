@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-05 · Analytics
+
+- Added source-labelled manual metric entry, immutable normalized snapshots, an explicit metric dictionary and missing-value reasons.
+- Added client, campaign, post and account-scoped aggregation, freshness and a durable collection queue.
+- Added mocked-contract Meta Page Insights, LinkedIn organization statistics and YouTube Analytics collectors with provider-specific range and authorization errors.
+- Persisted provider results through a restricted, fenced worker path. No live social account was authorized or queried.
+- Added client-timezone date validation after the UTC/local-day boundary surfaced in browser verification. The migration remains unapplied pending safe access to the isolated local stack.
+
 ## 2026-12-04 · Publishing
 
 - Added immutable per-destination copy versions tied to an exact reviewed content revision and ready media versions.

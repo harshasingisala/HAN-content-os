@@ -24,6 +24,22 @@ export type Publication = Scope & { id: string; variant_id: string; account_id: 
   status: 'scheduled' | 'cancelled' | 'manually_confirmed' | 'queued' | 'provider_confirmed' | 'provider_failed' | 'reconcile_required';
   scheduled_at: string; published_at: string | null; post_url: string | null; external_id: string | null;
   evidence_note: string | null; evidence_asset_id: string | null; confirmed_by: string | null }
+export type AnalyticsMetric = { code: string; label: string; unit: 'count' | 'seconds' | 'minutes' | 'ratio' | 'currency';
+  aggregation: 'sum' | 'latest' | 'weighted_mean'; paid_breakdown: boolean; description: string; active: boolean }
+export type AnalyticsSnapshot = Scope & { id: string; idempotency_key: string; source: string; source_label: string;
+  integration_connection_id: string | null; period_start: string; period_end: string; collected_at: string; collected_by: string;
+  status: 'complete' | 'partial' | 'failed'; collection_job_id: string | null; request_fingerprint: string | null }
+export type AnalyticsObservation = Scope & { id: string; snapshot_id: string; campaign_id: string | null; content_id: string | null;
+  account_id: string | null; metric_code: string; metric_value: number; metric_period: string; currency_code: string | null;
+  paid_type: 'organic' | 'paid' | 'unknown' | 'total'; provider_metric: string | null; observed_at: string }
+export type AnalyticsGap = Scope & { id: string; snapshot_id: string; metric_code: string; reason: string; detail: string | null }
+export type AnalyticsAggregate = { metric_code: string; label: string; unit: AnalyticsMetric['unit']; currency_code: string | null;
+  paid_type: AnalyticsObservation['paid_type']; total: number; latest_at: string; source_count: number; source_labels: string[] }
+export type AnalyticsCollectionStatus = { status: string; provider: string; period_start: string; period_end: string;
+  attempt_count: number; due_at: string }
+export type IntegrationConnection = Scope & { id: string; provider: string; label: string;
+  status: 'awaiting_authorization' | 'authorized' | 'reconnect_required' | 'disconnected';
+  health: 'unverified' | 'healthy' | 'degraded' | 'unavailable'; created_by: string; created_at: string }
 
 type Table<Row, Insert = never, Update = never> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] }
 export type Database = { public: {
@@ -44,6 +60,11 @@ export type Database = { public: {
     publication_variant_assets: Table<PublicationAsset>
     publication_approvals: Table<PublicationApproval>
     publications: Table<Publication>
+    analytics_metric_dictionary: Table<AnalyticsMetric>
+    analytics_snapshots: Table<AnalyticsSnapshot>
+    analytics_observations: Table<AnalyticsObservation>
+    analytics_metric_gaps: Table<AnalyticsGap>
+    integration_connections: Table<IntegrationConnection>
   }
   Views: Record<never, never>
   Functions: {
@@ -62,6 +83,14 @@ export type Database = { public: {
       Returns: string }
     automatic_publication: { Args: { org: string; client: string; variant: string; action: 'schedule' | 'cancel'; scheduled?: string };
       Returns: string }
+    record_manual_analytics_snapshot: { Args: { org: string; client: string; snapshot: string; idempotency: string;
+      period_from: string; period_to: string; metric: string; amount: number; currency?: string | null; paid?: string;
+      dimension?: string; dimension_id?: string | null }; Returns: string }
+    analytics_aggregate: { Args: { org: string; client: string; period_from: string; period_to: string;
+      dimension?: string; dimension_id?: string | null }; Returns: AnalyticsAggregate[] }
+    request_analytics_sync: { Args: { org: string; client: string; account: string; request_id: string;
+      period_from: string; period_to: string }; Returns: string }
+    analytics_collection_status: { Args: { org: string; client: string; requested_job: string }; Returns: AnalyticsCollectionStatus[] }
   }
   Enums: { content_status: Status }
   CompositeTypes: Record<never, never>

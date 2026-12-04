@@ -1,5 +1,9 @@
 # Phase 1 testing
 
+## Analytics verification
+
+Earlier on 2026-12-05, the analytics migration chain through `20261204190333` applied to the isolated Phase 2 stack, and eight serialized integration tests plus the persisted-measurement Chromium workflow passed. A follow-up client-timezone migration (`20261204191203`) was added after the UTC/local-date boundary was reproduced. In this session, lint, typecheck, build, and all 17 unit tests pass, including the timezone-boundary unit case. The migration and database-backed integration/browser checks are currently blocked: even `wsl --list --verbose` returns `Wsl/E_ACCESSDENIED`, so the guarded stack script refuses to query or modify Docker. The new migration has not been applied. The eight prior integration passes do not verify this new migration. Provider HTTP tests use mocked responses only; live credentials and collection were not tested.
+
 ## Manual and automatic publishing verification
 
 On 2026-12-04, the 11 unit tests, lint, typecheck and production build passed. Six isolated local integration tests passed, including exact variant approval, stale revision denial, unauthorized client denial, idempotent manual confirmation, restricted worker delivery, one confirmed LinkedIn fixture post and one ambiguous Facebook fixture response. Two Chromium scenarios passed, including the persisted manual publication workflow. Fixtures use synthetic accounts and transport responses; no social connection or real post was created. The publishing migrations were applied to the populated local `mega_phase2` database. No hosted target was linked or modified.

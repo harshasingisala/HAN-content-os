@@ -1,6 +1,6 @@
 # Roadmap
 
-Mega Phase 2 covers milestones 2–5 as one product milestone. The isolated runtime, integration foundation, Drive/media, publishing, analytics, CRM, and finance/attribution workflows are implemented locally. The next dependency is signed CRM intake/tracking, followed by AI, reports, automation and Command Center hardening. Local DB-backed verification is temporarily blocked by WSL access denial.
+Mega Phase 2 covers milestones 2–5 as one product milestone. The isolated runtime, integration foundation, Drive/media, publishing, analytics, CRM, finance/attribution, AI generation/review foundation and persisted reporting foundation are implemented locally. Signed CRM intake/tracking, advanced AI analysis, automation and Command Center hardening remain; database verification is temporarily blocked by WSL access denial.
 
 | Milestone | Dependency and exit |
 | --- | --- |

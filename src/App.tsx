@@ -10,17 +10,18 @@ import { Publishing } from './features/Publishing'
 import { CRM } from './features/CRM'
 import { Finance } from './features/Finance'
 import { AIStudio } from './features/AIStudio'
+import { Reports } from './features/Reports'
 import { ActivityHistory, AssetLibrary, Campaigns, ClientForm, CommandCenter, ContentList, Directory, NewContent } from './features/Workspace'
 import { data, done, listClients } from './lib/api'
 import type { Db } from './lib/api'
 import { errorMessage } from './lib/domain'
 import { supabase } from './lib/supabase'
 
-type Page = 'Command Center' | 'Workspaces' | 'Content' | 'Calendar' | 'Assets' | 'Approvals' | 'Publishing' | 'Analytics' | 'CRM' | 'Finance' | 'AI Studio' | 'Integrations' | 'Activity' | 'Settings'
+type Page = 'Command Center' | 'Workspaces' | 'Content' | 'Calendar' | 'Assets' | 'Approvals' | 'Publishing' | 'Analytics' | 'CRM' | 'Finance' | 'AI Studio' | 'Reports' | 'Integrations' | 'Activity' | 'Settings'
 const nav: { page: Page; mark: string }[] = [
   { page: 'Command Center', mark: '⌂' }, { page: 'Workspaces', mark: '▤' }, { page: 'Content', mark: '▣' },
   { page: 'Calendar', mark: '▦' }, { page: 'Assets', mark: '▧' }, { page: 'Approvals', mark: '✓' },
-  { page: 'Publishing', mark: '↗' }, { page: 'Analytics', mark: '◴' }, { page: 'CRM', mark: '◎' }, { page: 'Finance', mark: '¤' }, { page: 'AI Studio', mark: '✳' }, { page: 'Integrations', mark: '↔' }, { page: 'Activity', mark: '≡' }, { page: 'Settings', mark: '⚙' },
+  { page: 'Publishing', mark: '↗' }, { page: 'Analytics', mark: '◴' }, { page: 'CRM', mark: '◎' }, { page: 'Finance', mark: '¤' }, { page: 'AI Studio', mark: '✳' }, { page: 'Reports', mark: '▤' }, { page: 'Integrations', mark: '↔' }, { page: 'Activity', mark: '≡' }, { page: 'Settings', mark: '⚙' },
 ]
 
 function Brand() {
@@ -137,6 +138,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
       {client && page === 'CRM' && <CRM key={client.id} db={db} client={client} />}
       {client && page === 'Finance' && <Finance key={client.id} db={db} client={client} />}
       {client && page === 'AI Studio' && <AIStudio key={client.id} db={db} client={client} />}
+      {client && page === 'Reports' && <Reports key={client.id} db={db} client={client} />}
       {client && page === 'Integrations' && <Integrations key={client.id} db={db} client={client} session={session} />}
       {client && page === 'Activity' && <ActivityHistory key={client.id} db={db} client={client} />}
     </main>

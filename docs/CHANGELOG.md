@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 · Persisted reports and audited exports
+
+- Added database-generated immutable internal/client-safe report snapshots over persisted analytics, publishing, client finance and latest overlapping attribution records.
+- Added client-local date windows, metric definitions, explicit missing-metric disclosures, freshness summaries and separate client sales versus agency service revenue statements.
+- Added RLS-scoped snapshot browsing, export audit records, formula-safe CSV generation and print-layout PDF export.
+- Added unit and isolated database integration contracts. The reporting migration and DB integration remain pending because local Supabase access is unavailable in this session.
+
 ## 2026-12-05 · AI generation and human review foundation
 
 - Added server-only OpenAI Responses, Gemini Interactions and Anthropic Messages adapters with bounded payloads, fixed provider hosts, normalized usage, retry/error classification and JSON Schema validation.

@@ -1,0 +1,41 @@
+# Phase 1 testing
+
+Tested on Node 24.18.0, npm 11.16.0, Supabase CLI 3.4.0 and Docker 29.1.3 under Windows/WSL Ubuntu. The CLI help showed `db push` is local by default and `migration new` is local only. No project was linked.
+
+## WSL setup
+
+From the repository root in WSL Ubuntu, use Linux Node with the pinned project dependency or extract the exact Linux CLI npm archive. The second route was tested on this Windows host:
+
+```bash
+mkdir -p .recovery/cli
+curl -fsSL https://registry.npmjs.org/@supabase/cli-linux-x64/-/cli-linux-x64-3.4.0.tgz | tar -xz -C .recovery/cli
+docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 han-content-local-loopback
+DO_NOT_TRACK=1 SUPABASE_TELEMETRY_DISABLED=1 .recovery/cli/package/bin/supabase start --network-id han-content-local-loopback
+```
+
+Create the bridge only if it does not exist. Inspect Docker port bindings before using the stack. Source ports are 55321 (HTTP) and 55322 (Postgres). Keep an Ubuntu terminal open while running Windows-side tests. On the tested machine, letting WSL go idle interrupted the API connection during a repeat browser run. From PowerShell set `$env:HAN_SUPABASE_CLI_IN_WSL='1'` before dot sourcing the status loader below. The loader reads local keys without printing them. To persist browser settings across terminals, copy only the API URL and publishable key into ignored `.env.local`.
+
+```powershell
+npm ci
+npm exec -- playwright install chromium
+npm run lint
+npm run typecheck
+npm test
+npm run build
+. ./scripts/use-local-supabase.ps1
+npm run test:integration
+npm run test:e2e
+```
+
+## Observed results
+
+| Check | Result |
+| --- | --- |
+| Lint, TypeScript, production build | Passed |
+| Unit tests | 3 passed covering UTC/client boundaries, DST ambiguity and image validation |
+| Integration tests | 2 passed covering real Auth and disabled signup, scoped reads and writes under PostgREST and direct SQL, same-org and cross-org Storage denials, revoked membership, audit, file validation, stale review and MFA |
+| Chromium | 2 passed: persisted workspace-to-calendar workflow and mobile denial for an authenticated user without membership |
+| Migrations | Base migrations applied on an empty stack; MFA migration applied as a local upgrade; all four applied cleanly to the independent restore stack |
+| Local restore | Passed relational and media checks; [recovery evidence](RECOVERY_TEST_LOCAL.md) |
+
+Tests create unique synthetic data and leave it in this isolated development environment. The recovery script deliberately refuses a populated restore target. Hosted staging, production and other browsers were outside this run.

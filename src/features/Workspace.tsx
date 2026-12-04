@@ -1,0 +1,145 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ActionForm, Empty, Notice, Panel, TimezoneField, value } from '../components/forms'
+import { data, done, listCampaigns, listContent } from '../lib/api'
+import type { Db } from '../lib/api'
+import type { Client, Content } from '../lib/database'
+import { clientSchema, formatLocal, nameSchema } from '../lib/domain'
+import { ContentFields, contentValues, Download, StatusBadge } from './ContentDetail'
+
+export function ClientForm({ db, org, client, onCreated }: { db: Db; org: string; client?: Client; onCreated?: (id: string) => void }) {
+  return <ActionForm reset={!client} label={client ? 'Save workspace settings' : 'Create workspace'} onSave={async values => {
+    const settings = clientSchema.parse({ name: value(values, 'name'), timezone: value(values, 'timezone') })
+    if (client) data(await db.from('clients').update(settings).eq('id', client.id).eq('organization_id', org).select('id').single())
+    else {
+      const created = data(await db.from('clients').insert({ ...settings, organization_id: org }).select('id').single())
+      onCreated?.(created.id)
+    }
+  }}><label>Workspace name<input name="name" required maxLength={120} defaultValue={client?.name} /></label>
+    <TimezoneField initial={client?.timezone} />
+  </ActionForm>
+}
+
+export function Campaigns({ db, client }: { db: Db; client: Client }) {
+  const campaigns = useQuery({ queryKey: ['campaigns', client.id], queryFn: () => listCampaigns(db, client.organization_id, client.id) })
+  return <Panel title="Campaigns">
+    <ActionForm label="Create campaign" onSave={async form => done(await db.from('campaigns').insert({
+      organization_id: client.organization_id, client_id: client.id, name: nameSchema.parse(value(form, 'campaign')),
+    }))}><label>Campaign name<input name="campaign" required maxLength={120} /></label></ActionForm>
+    <Notice error={campaigns.error} />
+    {campaigns.isPending && <p role="status">Loading campaigns…</p>}
+    {campaigns.data?.length === 0 && <Empty>No campaigns yet.</Empty>}
+    {campaigns.data && <ul className="rows">{campaigns.data.map(campaign => <li key={campaign.id}>
+      <details><summary>{campaign.name}</summary><ActionForm label="Rename campaign" reset={false} onSave={async form => {
+        data(await db.from('campaigns').update({ name: nameSchema.parse(value(form, 'rename')) })
+          .eq('id', campaign.id).eq('client_id', client.id).select('id').single())
+      }}><label>New campaign name<input name="rename" required maxLength={120} defaultValue={campaign.name} /></label></ActionForm></details>
+    </li>)}</ul>}
+  </Panel>
+}
+
+export function NewContent({ db, client, onOpen }: { db: Db; client: Client; onOpen: (item: Content) => void }) {
+  const campaigns = useQuery({ queryKey: ['campaigns', client.id], queryFn: () => listCampaigns(db, client.organization_id, client.id) })
+  return <Panel title="New content">
+    <Notice error={campaigns.error} />
+    {campaigns.isPending && <p role="status">Loading campaigns…</p>}
+    {campaigns.data?.length === 0 && <Empty>Create a campaign first.</Empty>}
+    {!!campaigns.data?.length && <ActionForm label="Create content" onSave={async form => {
+      const item = data(await db.from('content_items').insert({
+        organization_id: client.organization_id, client_id: client.id, campaign_id: value(form, 'campaign'),
+        ...contentValues(form, client.timezone),
+      }).select('*').single())
+      onOpen(item)
+    }}><label>Content campaign<select name="campaign" required defaultValue=""><option value="" disabled>Choose campaign</option>
+      {campaigns.data.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
+      <ContentFields timezone={client.timezone} />
+    </ActionForm>}
+  </Panel>
+}
+
+export function ContentList({ db, client, onOpen, review = false }: { db: Db; client: Client; onOpen: (item: Content) => void; review?: boolean }) {
+  const [page, setPage] = useState(0)
+  const result = useQuery({ queryKey: ['content', client.id, page, review], queryFn: () => listContent(db, client.organization_id, client.id, page, review) })
+  return <Panel title={review ? 'Awaiting internal review' : 'Content in this workspace'}>
+    <Notice error={result.error} />
+    {result.isPending && <p role="status">Loading content…</p>}
+    {result.data?.length === 0 && <Empty>{review ? 'No content awaiting review.' : 'No content on this page.'}</Empty>}
+    {result.data && <ul className="rows">{result.data.map(item => <li key={item.id}>
+      <div><button className="text-button" onClick={() => onOpen(item)}>{item.title}</button><small>{formatLocal(item.scheduled_at, client.timezone)}</small></div>
+      <StatusBadge status={item.status} />
+    </li>)}</ul>}
+    {(page > 0 || result.data?.length === 25) && <div className="button-row">
+      <button disabled={page === 0 || result.isPending} onClick={() => setPage(page - 1)}>Previous page</button>
+      <button disabled={result.data?.length !== 25} onClick={() => setPage(page + 1)}>Next page</button>
+    </div>}
+  </Panel>
+}
+
+export function AssetLibrary({ db, client }: { db: Db; client: Client }) {
+  const [page, setPage] = useState(0)
+  const assets = useQuery({ queryKey: ['assets', client.id, page], queryFn: async () => data(await db.from('asset_versions').select('*')
+    .eq('client_id', client.id).not('ready_at', 'is', null).order('created_at', { ascending: false }).order('id').range(page * 25, page * 25 + 24)) })
+  return <Panel title="Private asset library">
+    <Notice error={assets.error} />
+    {assets.isPending && <p role="status">Loading assets…</p>}
+    {assets.data?.length === 0 && <Empty>Attach an image to content to add it here.</Empty>}
+    <ul className="rows">{assets.data?.map(asset => <li key={asset.id}><div><strong>{asset.original_name}</strong>
+      <small>{asset.mime_type} · {Math.ceil(asset.byte_size / 1024)} KB · revision {asset.attached_revision}</small></div><Download db={db} asset={asset} /></li>)}</ul>
+    {(page > 0 || assets.data?.length === 25) && <div className="button-row"><button disabled={!page || assets.isPending} onClick={() => setPage(page - 1)}>Previous page</button>
+      <button disabled={assets.data?.length !== 25} onClick={() => setPage(page + 1)}>Next page</button></div>}
+  </Panel>
+}
+
+const eventName = (event: string) => event.replaceAll('_', ' ').replace('.', ' · ')
+export function ActivityHistory({ db, client }: { db: Db; client: Client }) {
+  const [page, setPage] = useState(0)
+  const logs = useQuery({ queryKey: ['activity', client.id, page], queryFn: async () => data(await db.from('activity_logs')
+    .select('*').eq('client_id', client.id).order('created_at', { ascending: false }).order('id').range(page * 25, page * 25 + 24)) })
+  return <Panel title="Workspace activity">
+    <Notice error={logs.error} />
+    {logs.isPending && <p role="status">Loading history…</p>}
+    {logs.data?.length === 0 && <Empty>No activity on this page.</Empty>}
+    <ul className="rows">{logs.data?.map(entry => <li key={entry.id}>
+      <div><strong>{eventName(entry.event)}{entry.revision && ' · revision ' + entry.revision}</strong>
+      <small title={entry.actor_id}>Administrator {entry.actor_id}</small>
+      <small title={entry.entity_id}>Record {entry.entity_id}</small></div>
+      <time dateTime={entry.created_at}>{formatLocal(entry.created_at, client.timezone)}</time>
+    </li>)}</ul>
+    {(page > 0 || logs.data?.length === 25) && <div className="button-row"><button disabled={!page || logs.isPending} onClick={() => setPage(page - 1)}>Previous page</button>
+      <button disabled={logs.data?.length !== 25} onClick={() => setPage(page + 1)}>Next page</button></div>}
+  </Panel>
+}
+
+export function Directory({ db, org, owner }: { db: Db; org: string; owner: boolean }) {
+  const team = useQuery({ queryKey: ['directory', org], queryFn: async () => data(await db.from('team_members').select('*')
+    .eq('organization_id', org).order('name').limit(200)) })
+  return <Panel title="Team directory">
+    {owner && <ActionForm label="Add team member" onSave={async form => done(await db.from('team_members').insert({
+      organization_id: org, name: nameSchema.parse(value(form, 'member')),
+    }))}><label>Team member name<input name="member" required maxLength={120} /></label></ActionForm>}
+    <Notice error={team.error} />
+    {team.isPending && <p role="status">Loading directory…</p>}
+    {team.data?.length === 0 && <Empty>No team members yet.</Empty>}
+    <ul className="rows">{team.data?.map(member => <li key={member.id}>{member.name}</li>)}</ul>
+  </Panel>
+}
+
+export function CommandCenter({ db, client, onOpen }: { db: Db; client: Client; onOpen: (item: Content) => void }) {
+  const totals = useQuery({ queryKey: ['totals', client.id], queryFn: async () => {
+    const results = await Promise.all([
+      db.from('campaigns').select('id', { count: 'exact', head: true }).eq('client_id', client.id),
+      db.from('content_items').select('id', { count: 'exact', head: true }).eq('client_id', client.id),
+      db.from('content_items').select('id', { count: 'exact', head: true }).eq('client_id', client.id).eq('status', 'internal_review'),
+      db.from('asset_versions').select('id', { count: 'exact', head: true }).eq('client_id', client.id).not('ready_at', 'is', null),
+    ])
+    for (const result of results) done(result)
+    return results.map(result => result.count)
+  } })
+  return <div className="stack">
+    <Notice error={totals.error} />
+    {totals.isPending && <p role="status">Loading workspace totals…</p>}
+    {totals.data && <dl className="metrics">{['Campaigns', 'Content items', 'In review', 'Private assets'].map((label, index) =>
+      <div key={label}><dt>{label}</dt><dd>{totals.data[index] ?? 'Unavailable'}</dd></div>)}</dl>}
+    <ContentList db={db} client={client} onOpen={onOpen} />
+  </div>
+}

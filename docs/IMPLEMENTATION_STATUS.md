@@ -1,13 +1,16 @@
 # Implementation status
 
-2026-12-04. Both attached documents were read, including all nine PDF pages. Local repository and documentation established. [Evidence and limits](INITIALIZATION_AUDIT.md)
+Updated 2026-12-04.
 
 | Scope | Status |
 | --- | --- |
-| Repository audit and continuity docs | Complete for supplied workspace |
-| Separate hosted development project | Blocked by Supabase free project quota |
-| Legacy and production inventory | Ownership and dependencies unverified |
-| App, tests, migrations and deploys | Not started |
-| App lint, typecheck, build, tests and restore | No app baseline to run |
+| Initialization | Complete; archived source checksums preserved in baseline commit aae7b37 |
+| Phase 1 workflow | Implemented and verified locally with Supabase Auth, workspace/campaign setup, private assets, assignment, review, calendar, settings and audit |
+| Tenant and Storage policy verification | Passed locally, including same-organization cross-client isolation, cross-org isolation, revocation and enrolled MFA |
+| Recovery | Representative database/Auth records and a private object recovered in a separate local stack |
+| Hosted or production validation | Outside Phase 1. No linked target or production claim |
+| Later domains | Manual publishing, providers, analytics, CRM, attribution and client portal not started |
 
-Next task: resolve the hosted development slot, then implement the [secure calendar workflow](ROADMAP.md) in an isolated environment. A disposable local database can support future development.
+[Actual tests](TESTING.md) · [Schema and migrations](DATABASE_SCHEMA.md) · [Recovery results](RECOVERY_TEST_LOCAL.md)
+
+Next task: implement the Phase 2 manual publishing tracker locally, using immutable confirmation records tied to approved content revisions. Plan trusted media validation and abandoned upload reconciliation before allowing third-party inputs in a shared environment.

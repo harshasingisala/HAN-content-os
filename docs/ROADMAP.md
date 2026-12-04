@@ -3,7 +3,7 @@
 | Milestone | Dependency and exit |
 | --- | --- |
 | 0. Initialization | Read sources, inventory workspace and available infrastructure, document gaps and preservation assumptions. Project source and production inventory remain unverified. |
-| 1. Secure calendar workflow | Resolve canonical repository and isolated development/staging targets. Provision owners and scoped administrators. Deliver one complete workflow below. Validate migration and recovery against disposable/staging environments. |
+| 1. Secure calendar workflow | Local implementation and recovery verified. Hosted staging requires a separately approved target and release verification. |
 | 2. Operational breadth | Build on stable content and asset IDs. Add Drive, resumable upload, asset versions, production board, notifications, search, tenant export and manual publishing tracker. |
 | 3. Publishing and analytics | Requires approved account and scopes, durable jobs, media preparation and retry controls. Ship one adapter and historical, source-labeled snapshots. |
 | 4. CRM and revenue | Requires event and import identity, privacy/retention decisions and reconciled money definitions. Ship manual/imported sales, lead touchpoints, versioned attribution and financial reporting. |

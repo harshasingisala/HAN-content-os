@@ -1,5 +1,7 @@
 # Operations runbook
 
+Use [local setup and verification](TESTING.md) for Phase 1. The [database and media recovery drill](RECOVERY_TEST_LOCAL.md) exercised a separate loopback stack. Hosted promotion requires its own evidence.
+
 Before promotion identify owner, Git revision, backend project and frontend environment. Keep separate credentials and data for development, staging and production.
 
 1. Verify database backup/restore point, review schema compatibility and migration impact, rehearse on representative staging data and obtain production approval. Record preflight counts and integrity checks privately.

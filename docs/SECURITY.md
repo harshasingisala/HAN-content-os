@@ -1,6 +1,8 @@
 # Security
 
-Controls below are design requirements. Live enforcement remains unverified.
+Phase 1 locally verifies the tenant, admin, asset and audit controls implemented in the [schema](DATABASE_SCHEMA.md). Provider, hosted and reporting controls below remain release requirements for later phases.
+
+The browser has no service credentials. Supabase Auth has public and anonymous signup disabled. API roles cannot update workflow state, audit records or membership directly. Authenticated clients receive read access and explicit column-level write grants where appropriate. Direct asset uploads require a reservation for the current editable revision. Storage checks tenant scope at read time. Signed URLs are bearer links and remain usable until expiration. The client-side image check and digest are not a trusted malware scanner.
 
 | Risk | Required control and evidence |
 | --- | --- |

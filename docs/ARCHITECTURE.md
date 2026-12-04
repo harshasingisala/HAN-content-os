@@ -1,6 +1,10 @@
 # Architecture
 
-## Observed on 2026-12-04
+## Implemented locally
+
+Phase 1 uses React, Vite, TypeScript, TanStack Query and Zod over Supabase Auth, PostgREST, PostgreSQL and private Storage. The browser uses an authenticated session with explicit RLS and grant checks. Changes to review state and upload finalization run in database transactions. The application accepts only a loopback Supabase URL in this phase. [Schema and migrations](DATABASE_SCHEMA.md)
+
+## Initialization baseline on 2026-12-04
 
 The supplied workspace had no app, dependency manifest, migration, CI or deploy configuration. No verified source-to-deployment link exists. The candidate HAN-OS Supabase project returned no public tables, recorded migrations or Edge Functions. See the [audit](INITIALIZATION_AUDIT.md) for coverage limits.
 

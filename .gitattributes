@@ -1,0 +1,2 @@
+* text=auto eol=lf
+docs/sources/** -text -diff

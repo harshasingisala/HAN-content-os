@@ -14,7 +14,11 @@ const generated=z.object({id:z.uuid(),task:z.enum(['caption','adaptation','audit
     source:z.string(),sourceLabel:z.string(),sourceStatus:z.string(),collectedAt:z.string(),campaignId:z.string().nullable(),contentId:z.string().nullable(),accountId:z.string().nullable()})).optional(),
   estimatedCost:z.object({currency:z.literal('USD'),input:z.string(),output:z.string(),total:z.string()}).nullable(),reviewStatus:z.literal('pending'),
   brandGuidelinesVersionId:z.uuid().nullable().optional(),brandGuidelinesVersion:z.number().int().positive().nullable().optional()})
-const capabilityResponse=z.object({providers:z.array(z.object({provider:z.enum(['openai','gemini','anthropic']),configured:z.boolean()}))})
+const capabilityResponse=z.object({providers:z.array(z.object({provider:z.enum(['openai','gemini','anthropic']),configured:z.boolean(),
+  model:z.string().nullable(),costTracking:z.boolean(),status:z.enum(['awaiting_configuration','configured_unverified'])}))})
+const providerCheckResponse=z.object({provider:z.enum(['openai','gemini','anthropic']),
+  status:z.enum(['awaiting_configuration','model_access_verified','credentials_rejected','model_unavailable','rate_limited','provider_unavailable','check_failed']),
+  model:z.string().nullable(),costTracking:z.boolean(),checkedAt:z.string().nullable()})
 const taskLabel={caption:'Caption assistance',adaptation:'Platform adaptation',audit:'Content audit',analysis:'Performance analysis',
   strategy:'Strategy recommendations',experiment:'Experiment suggestions'}
 const providerLabel={openai:'OpenAI',gemini:'Gemini',anthropic:'Claude'}
@@ -23,6 +27,8 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
   const cache=useQueryClient(),scope={organizationId:client.organization_id,clientId:client.id}
   const today=todayInTimezone(client.timezone),[taskChoice,setTaskChoice]=useState('caption')
   const [providerChoice,setProviderChoice]=useState<'openai'|'gemini'|'anthropic'>('openai')
+  const [providerCheck,setProviderCheck]=useState<z.infer<typeof providerCheckResponse>|null>(null)
+  const [checkingProvider,setCheckingProvider]=useState(false)
   const [failure,setFailure]=useState<unknown>(null),[busy,setBusy]=useState(false),[draft,setDraft]=useState<z.infer<typeof generated>|null>(null)
   const capabilities=useQuery({queryKey:['ai-provider-capabilities',client.id],queryFn:async()=>{
     const session=await db.auth.getSession()
@@ -76,6 +82,18 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
       setDraft(generated.parse(body));await generations.refetch()
     } catch(error){setFailure(error)} finally{setBusy(false)}
   }
+  async function checkProvider() {
+    setCheckingProvider(true);setFailure(null)
+    try {
+      const session=await db.auth.getSession()
+      if(session.error||!session.data.session)throw new Error('Sign in again to check provider access.')
+      const response=await fetch(sameOriginApiPath('/api/ai/providers/check'),{method:'POST',redirect:'error',headers:{authorization:'Bearer '+session.data.session.access_token,
+        'content-type':'application/json'},body:JSON.stringify({...scope,provider:providerChoice})})
+      const body=await response.json() as unknown
+      if(!response.ok)throw new Error(typeof body==='object'&&body!==null&&'error'in body?String(body.error):`Provider check failed (${response.status}).`)
+      setProviderCheck(providerCheckResponse.parse(body))
+    } catch(error){setFailure(error);setProviderCheck(null)} finally{setCheckingProvider(false)}
+  }
   async function review(generation:string,decision:'accepted'|'rejected') {
     setFailure(null)
     try { const result=await db.rpc('review_ai_generation',{org:scope.organizationId,client:client.id,generation,decision})
@@ -106,14 +124,26 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
     {!!capabilities.data&&!readyProviders.size&&<Empty>Live AI is awaiting server-side provider credentials and model configuration. Saved drafts remain available for review.</Empty>}
     <ActionForm label={busy?'Generating…':'Generate review draft'} reset={false} onSave={generate}
       disabled={busy||capabilities.isPending||capabilities.isError||readyProviders.size===0}>
-      <label>Provider<select name="provider" value={providerChoice} onChange={event=>setProviderChoice(event.target.value as 'openai'|'gemini'|'anthropic')}>{Object.entries(providerLabel).map(([key,label])=><option value={key} key={key} disabled={!readyProviders.has(key as 'openai'|'gemini'|'anthropic')}>
-        {label}{readyProviders.has(key as 'openai'|'gemini'|'anthropic')?'':' · awaiting configuration'}</option>)}</select></label>
+      <label>Provider and configured model<select name="provider" value={providerChoice} onChange={event=>{setProviderChoice(event.target.value as 'openai'|'gemini'|'anthropic');setProviderCheck(null)}}>{Object.entries(providerLabel).map(([key,label])=>{
+        const provider=capabilities.data?.providers.find(row=>row.provider===key)
+        return <option value={key} key={key} disabled={!provider?.configured}>{label}{provider?.configured?` · ${provider.model}`:' · awaiting configuration'}</option>})}</select></label>
       <label>Task<select name="task" value={taskChoice} onChange={event=>setTaskChoice(event.target.value)}>{Object.entries(taskLabel).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
       {['analysis','strategy','experiment'].includes(taskChoice)?<div className="button-row"><label>Analytics from<input name="period_from" type="date" defaultValue={today} required /></label>
         <label>Analytics through<input name="period_to" type="date" defaultValue={today} required /></label></div>:<>
         <label>Platform<input name="platform" maxLength={80} placeholder="Instagram, LinkedIn…" /></label>
         <label>Brief and source material<textarea name="brief" required maxLength={12000} rows={6} placeholder="Describe the content task and provide source material" /></label></>}
     </ActionForm><Notice error={failure} />
+    <section className="stack" aria-label="Selected AI provider status"><p>{capabilities.data?.providers.find(row=>row.provider===providerChoice)?.configured?
+      `Configured on server · ${capabilities.data.providers.find(row=>row.provider===providerChoice)?.costTracking?'estimated cost tracking configured':'cost rates unavailable; cost will remain unknown'}`:
+      'Awaiting server-side provider key and model configuration.'}</p>
+      {providerCheck&&<p role="status">{providerCheck.status==='model_access_verified'?`Model metadata access verified for ${providerCheck.model}; this does not verify generation permission.`:
+        providerCheck.status==='awaiting_configuration'?'Provider configuration is incomplete.':providerCheck.status==='credentials_rejected'?'The provider rejected the configured credentials.':
+        providerCheck.status==='model_unavailable'?'The provider could not find or expose the configured model.':providerCheck.status==='rate_limited'?'The provider rate-limited the status check.':
+        providerCheck.status==='provider_unavailable'?'The provider is unavailable or could not be reached.':'The provider returned an invalid status response.'}
+        {providerCheck.checkedAt?` Checked ${new Date(providerCheck.checkedAt).toLocaleString()}.`:''}</p>}
+      <button type="button" disabled={checkingProvider||!readyProviders.has(providerChoice)} onClick={()=>void checkProvider()}>
+        {checkingProvider?'Checking model access…':'Check provider model access'}</button>
+    </section>
     {draft&&<section className="stack" aria-label="AI draft awaiting review"><h3>{taskLabel[draft.task]} · {providerLabel[draft.provider]} · {draft.model}</h3>
       <p>Prompt {draft.promptVersion}{draft.brandGuidelinesVersion?` · Brand guidelines v${draft.brandGuidelinesVersion}`:''} · {draft.usage.inputTokens??'input usage unavailable'} input / {draft.usage.outputTokens??'output usage unavailable'} output tokens · {draft.estimatedCost?`Estimated ${draft.estimatedCost.currency} ${draft.estimatedCost.total}`:'Cost unknown (usage or provider rates unavailable)'} · Pending human review</p>
       <pre className="ai-output">{JSON.stringify(draft.output,null,2)}</pre>

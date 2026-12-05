@@ -36,6 +36,10 @@ The AI integration contract now saves successive client-specific guideline versi
 
 Current credential-independent checks for this increment: lint, typecheck, unit tests (44 passed), production build, and Node syntax validation of the expanded integration contract passed. The integration contract and migration remain blocked until an isolated local database is available.
 
+## AI provider readiness and health verification
+
+Unit contracts exercise model metadata GETs against fixed provider hosts, server-only authorization headers, success parsing, invalid responses, rejected credentials, missing models, rate limiting, upstream failure and transport failure. The API integration contract checks configured/unconfigured status and denies cross-tenant checks before provider transport. The added provider status remains a runtime response, not a persisted health history; no live provider was contacted. Generation continues to record the selected server model, usage, optional exact rates and the content draft's exact brand-guideline version.
+
 ## Analytics verification
 
 Earlier on 2026-12-05, the analytics migration chain through `20261204190333` applied to the isolated Phase 2 stack, and eight serialized integration tests plus the persisted-measurement Chromium workflow passed. A follow-up client-timezone migration (`20261204191203`) was added after the UTC/local-date boundary was reproduced. In this session, lint, typecheck, build, and all 17 unit tests pass, including the timezone-boundary unit case. The migration and database-backed integration/browser checks are currently blocked: even `wsl --list --verbose` returns `Wsl/E_ACCESSDENIED`, so the guarded stack script refuses to query or modify Docker. The new migration has not been applied. The eight prior integration passes do not verify this new migration. Provider HTTP tests use mocked responses only; live credentials and collection were not tested.

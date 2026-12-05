@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Explicit AI model-access checks
+
+- AI provider readiness now reports configured model names, whether exact cost rates are available, and a distinct `configured_unverified` state without exposing secret values.
+- Added explicit authenticated model-metadata checks against fixed OpenAI, Gemini and Anthropic HTTPS hosts. The Studio distinguishes model access from generation permission and reports configuration, credentials, model, rate-limit and upstream failures without claiming generation success.
+- Added mocked transport contracts for fixed-host checks and failure classification, plus tenant-denial coverage. No live provider request has been made; AI provider environment secrets/models remain external configuration dependencies.
+
 ## 2026-12-05 · Versioned AI client brand guidance
 
 - Added client-scoped append-only brand guideline versions with audited saves and transactional outbox events. AI Content Studio can view the current guidance and save a new version.

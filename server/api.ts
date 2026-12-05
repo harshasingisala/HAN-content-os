@@ -72,9 +72,10 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
       }
       const assetRoute = parts[1] === 'assets' && parts[3] === 'verify' && parts.length === 4 && request.method === 'POST'
       const aiCapabilitiesRoute=parts[1]==='ai'&&parts[2]==='capabilities'&&parts.length===3&&request.method==='GET'
+      const aiProviderCheckRoute=parts[1]==='ai'&&parts[2]==='providers'&&parts[3]==='check'&&parts.length===4&&request.method==='POST'
       const aiRoute = parts[1] === 'ai' && parts[2] === 'generate' && parts.length === 3 && request.method === 'POST'
       const aiAnalysisRoute=parts[1]==='ai'&&parts[2]==='analyze'&&parts.length===3&&request.method==='POST'
-      if (parts[0] !== 'api' || (parts[1] !== 'integrations' && !assetRoute && !aiCapabilitiesRoute && !aiRoute && !aiAnalysisRoute) || parts.length > 4) {
+      if (parts[0] !== 'api' || (parts[1] !== 'integrations' && !assetRoute && !aiCapabilitiesRoute && !aiProviderCheckRoute && !aiRoute && !aiAnalysisRoute) || parts.length > 4) {
         throw new HttpError(404, 'Route not found')
       }
       const token = request.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1]
@@ -95,7 +96,23 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
       const args = { org: scope.organizationId, client: scope.clientId }
 
       if (aiCapabilitiesRoute) {
-        json(response,200,{providers:aiProviderReadiness(ai?.adapters,ai?.models)})
+        json(response,200,{providers:aiProviderReadiness(ai?.adapters,ai?.models,ai?.rates)})
+        return
+      }
+
+      if(aiProviderCheckRoute){
+        const input=z.object({organizationId:z.uuid(),clientId:z.uuid(),provider:z.enum(['openai','gemini','anthropic'])}).strict().parse(body)
+        const adapter=ai?.adapters.get(input.provider),model=ai?.models[input.provider]?.trim()
+        if(!adapter||!model){json(response,200,{provider:input.provider,status:'awaiting_configuration',model:null,
+          costTracking:Boolean(ai?.rates?.[input.provider]),checkedAt:null});return}
+        const claims=await db.auth.getClaims(token)
+        if(claims.error||claims.data?.claims.sub!==identity.data.user.id)throw new HttpError(401,'Session unavailable')
+        let status:'model_access_verified'|'credentials_rejected'|'model_unavailable'|'rate_limited'|'provider_unavailable'|'check_failed'='model_access_verified'
+        try{await adapter.checkModel(model,AbortSignal.timeout(10000))}
+        catch(error){status=error instanceof AiProviderError?error.status==='permission_denied'?'credentials_rejected':
+          error.status==='model_unavailable'?'model_unavailable':error.status==='rate_limited'?'rate_limited':
+          error.status==='unavailable'?'provider_unavailable':'check_failed':'provider_unavailable'}
+        json(response,200,{provider:input.provider,status,model,costTracking:Boolean(ai?.rates?.[input.provider]),checkedAt:new Date().toISOString()})
         return
       }
 

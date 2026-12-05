@@ -5,12 +5,12 @@ export type AiProvider = z.infer<typeof aiProvider>
 export type AiUsage = { inputTokens: number|null; outputTokens: number|null; totalTokens: number|null }
 export type AiRequest = { model: string; system: string; prompt: string; outputSchema: Record<string, unknown>; signal?: AbortSignal }
 export type AiResult = { provider: AiProvider; model: string; text: string; structured: unknown; usage: AiUsage; providerRequestId: string | null }
-export type AiAdapter = { provider: AiProvider; generate(request: AiRequest): Promise<AiResult> }
+export type AiAdapter = { provider: AiProvider; generate(request: AiRequest): Promise<AiResult>; checkModel(model:string,signal?:AbortSignal):Promise<void> }
 
 export class AiProviderError extends Error {
-  readonly status: 'configuration'|'rate_limited'|'permission_denied'|'unavailable'|'invalid_response'
+  readonly status: 'configuration'|'rate_limited'|'permission_denied'|'model_unavailable'|'unavailable'|'invalid_response'
   readonly retryAfterSeconds: number | null
-  constructor(status: 'configuration'|'rate_limited'|'permission_denied'|'unavailable'|'invalid_response',
+  constructor(status: 'configuration'|'rate_limited'|'permission_denied'|'model_unavailable'|'unavailable'|'invalid_response',
     retryAfterSeconds: number | null = null) { super(status); this.status=status; this.retryAfterSeconds=retryAfterSeconds }
 }
 
@@ -63,6 +63,7 @@ function readUsage(input: unknown): AiUsage {
 }
 function providerError(response: Response): AiProviderError {
   if (response.status === 401 || response.status === 403) return new AiProviderError('permission_denied')
+  if (response.status === 404) return new AiProviderError('model_unavailable')
   if (response.status === 429) {
     const seconds = Number(response.headers.get('retry-after'))
     return new AiProviderError('rate_limited', Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds,3600) : null)
@@ -84,7 +85,15 @@ function validated(provider: AiProvider, model: string, text: string, schema: Re
 }
 
 export function openAiAdapter(key: string, transport = fetch): AiAdapter {
-  return { provider:'openai', async generate(input) {
+  return { provider:'openai', async checkModel(model,signal) {
+    if(!key)throw new AiProviderError('configuration')
+    if(!model.trim()||model.length>120)throw new AiProviderError('configuration')
+    const response=await transport(`https://api.openai.com/v1/models/${encodeURIComponent(model)}`,{method:'GET',redirect:'error',signal,
+      headers:{authorization:`Bearer ${key}`}})
+    if(!response.ok)throw providerError(response)
+    const result=z.object({id:z.string().min(1)}).safeParse(await response.json())
+    if(!result.success)throw new AiProviderError('invalid_response')
+  }, async generate(input) {
     if (!key) throw new AiProviderError('configuration')
     const request=checkedRequest(input)
     const response=await transport('https://api.openai.com/v1/responses',{method:'POST',redirect:'error',signal:request.signal,
@@ -103,7 +112,16 @@ export function openAiAdapter(key: string, transport = fetch): AiAdapter {
 }
 
 export function geminiAdapter(key: string, transport = fetch): AiAdapter {
-  return { provider:'gemini', async generate(input) {
+  return { provider:'gemini', async checkModel(model,signal) {
+    if(!key)throw new AiProviderError('configuration')
+    const modelId=model.trim().replace(/^models\//,'')
+    if(!modelId||modelId.length>120)throw new AiProviderError('configuration')
+    const response=await transport(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}`,{method:'GET',redirect:'error',signal,
+      headers:{'x-goog-api-key':key}})
+    if(!response.ok)throw providerError(response)
+    const result=z.object({name:z.string().min(1)}).passthrough().safeParse(await response.json())
+    if(!result.success)throw new AiProviderError('invalid_response')
+  }, async generate(input) {
     if(!key)throw new AiProviderError('configuration')
     const request=checkedRequest(input)
     const response=await transport('https://generativelanguage.googleapis.com/v1beta/interactions',{method:'POST',redirect:'error',signal:request.signal,
@@ -122,7 +140,15 @@ export function geminiAdapter(key: string, transport = fetch): AiAdapter {
 }
 
 export function anthropicAdapter(key: string, transport = fetch): AiAdapter {
-  return { provider:'anthropic', async generate(input) {
+  return { provider:'anthropic', async checkModel(model,signal) {
+    if(!key)throw new AiProviderError('configuration')
+    if(!model.trim()||model.length>120)throw new AiProviderError('configuration')
+    const response=await transport(`https://api.anthropic.com/v1/models/${encodeURIComponent(model)}`,{method:'GET',redirect:'error',signal,
+      headers:{'x-api-key':key,'anthropic-version':'2023-06-01'}})
+    if(!response.ok)throw providerError(response)
+    const result=z.object({id:z.string().min(1)}).passthrough().safeParse(await response.json())
+    if(!result.success)throw new AiProviderError('invalid_response')
+  }, async generate(input) {
     if(!key)throw new AiProviderError('configuration')
     const request=checkedRequest(input)
     const response=await transport('https://api.anthropic.com/v1/messages',{method:'POST',redirect:'error',signal:request.signal,
@@ -166,9 +192,12 @@ export function aiRegistry(keys: {openai?:string;gemini?:string;anthropic?:strin
 }
 
 export function aiProviderReadiness(adapters: Map<AiProvider,AiAdapter> | undefined,
-  models: Partial<Record<AiProvider,string>> | undefined) {
+  models: Partial<Record<AiProvider,string>> | undefined,rates?:Partial<Record<AiProvider,{input:string;output:string}>>) {
   return (['openai','gemini','anthropic'] as const).map(provider => ({
     provider,
     configured: Boolean(adapters?.has(provider) && models?.[provider]?.trim()),
+    model:adapters?.has(provider)&&models?.[provider]?.trim()?models[provider]!.trim():null,
+    costTracking:Boolean(rates?.[provider]),
+    status:adapters?.has(provider)&&models?.[provider]?.trim()?'configured_unverified' as const:'awaiting_configuration' as const,
   }))
 }

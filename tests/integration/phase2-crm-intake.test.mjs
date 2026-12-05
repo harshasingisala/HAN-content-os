@@ -26,6 +26,16 @@ test('signed website intake creates scoped leads and touchpoints with replay pro
     assert.equal(row.campaign_id,campaign);assert.equal(row.source,'website');assert.equal(row.utm_source,'homepage');assert.equal(row.duplicate_of,null)
     const touchpoint=expectData(await owner.from('lead_touchpoints').select('campaign_id,utm_campaign,source').eq('lead_id',lead).single())
     assert.equal(touchpoint.campaign_id,campaign);assert.equal(touchpoint.utm_campaign,'spring');assert.equal(touchpoint.source,'website')
+    const duplicateRequestId=randomUUID(),duplicateBody=JSON.stringify({name:'Possible Duplicate',email:'signed@example.test'}),duplicateSentAt=Date.now()
+    const duplicateSignature=createHmac('sha256',signingKey).update(`${duplicateSentAt}.${duplicateRequestId}.${duplicateBody}`).digest('hex')
+    const duplicateLead=expectData(await publicClient.rpc('ingest_signed_crm_lead',{p_key_id:keyId,p_sent_at:duplicateSentAt,
+      p_request_id:duplicateRequestId,p_signature:duplicateSignature,p_raw_body:duplicateBody}))
+    const duplicate=expectData(await owner.from('leads').select('duplicate_of').eq('id',duplicateLead).single())
+    assert.equal(duplicate.duplicate_of,lead)
+    assert.ok((await outsider.rpc('crm_review_duplicate',{org:fixture.org,client,candidate:duplicateLead,decision:'same_person'})).error)
+    expectData(await owner.rpc('crm_review_duplicate',{org:fixture.org,client,candidate:duplicateLead,decision:'same_person',note:'Confirmed by staff'}))
+    const review=expectData(await owner.from('lead_duplicate_reviews').select('decision,note,matched_lead_id').eq('candidate_lead_id',duplicateLead).single())
+    assert.equal(review.decision,'same_person');assert.equal(review.note,'Confirmed by staff');assert.equal(review.matched_lead_id,lead)
     expectData(await owner.rpc('revoke_crm_intake_key',{org:fixture.org,client,key_id:keyId}))
     assert.ok((await publicClient.rpc('ingest_signed_crm_lead',args)).error)
   } finally { await env.sql.end({timeout:5}) }

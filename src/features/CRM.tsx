@@ -4,7 +4,7 @@ import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, done, type Db } from '../lib/api'
 import { duplicateKey, parseLeadCsv, type LeadImportRow } from '../lib/crm'
 import { createCrmIntakeSecret } from '../lib/crm-intake'
-import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity } from '../lib/database'
+import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity, LeadDuplicateReview } from '../lib/database'
 import { qrSvg } from '../lib/qr'
 
 export function CRM({ db, client }: { db: Db; client: Client }) {
@@ -26,6 +26,8 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
       .in('link_id',links.map(link=>link.id))) as CampaignLinkDailyVisit[]
     return {links,visits}
   }})
+  const duplicateReviews=useQuery({queryKey:['crm-duplicate-reviews',client.id],queryFn:async()=>data(await db.from('lead_duplicate_reviews')
+    .select('*').eq('organization_id',scope.org).eq('client_id',client.id).order('reviewed_at',{ascending:false}).limit(500)) as LeadDuplicateReview[]})
   const [selected, setSelected] = useState('')
   const [failure, setFailure] = useState<unknown>(null)
   const [importRows, setImportRows] = useState<LeadImportRow[]>([])
@@ -148,6 +150,19 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
       </Panel>
     </div>
     <Notice error={stages.error} /><Notice error={leads.error} />
+    <Panel title="Duplicate lead review"><p>Website intake retains possible matches without merging or deleting either record. Each decision is recorded with reviewer and timestamp; a later review appends a new decision.</p>
+      {leads.data?.filter(lead=>lead.duplicate_of).length ? <ul className="rows">{leads.data.filter(lead=>lead.duplicate_of).map(lead=>{
+        const latest=duplicateReviews.data?.find(review=>review.candidate_lead_id===lead.id)
+        const matched=leads.data?.find(item=>item.id===lead.duplicate_of)
+        return <li key={lead.id}><div><strong>{lead.full_name} · possible match for {matched?.full_name??'another lead'}</strong>
+          <small>{lead.email??lead.phone} · {latest?`${latest.decision==='same_person'?'Same person':'Distinct people'} reviewed ${new Date(latest.reviewed_at).toLocaleString()}`:'Review pending'}</small>
+          {latest?.note&&<small>{latest.note}</small>}</div><div className="button-row">
+          <button type="button" onClick={async()=>{try{done(await db.rpc('crm_review_duplicate',{...scope,candidate:lead.id,decision:'same_person',note:''}));await duplicateReviews.refetch()}catch(error){setFailure(error)}}}>Same person</button>
+          <button type="button" onClick={async()=>{try{done(await db.rpc('crm_review_duplicate',{...scope,candidate:lead.id,decision:'distinct_people',note:''}));await duplicateReviews.refetch()}catch(error){setFailure(error)}}}>Distinct people</button>
+        </div></li>
+      })}</ul>:<Empty>No website-intake duplicate candidates are waiting for review.</Empty>}
+      <Notice error={duplicateReviews.error}/>
+    </Panel>
     <Panel title="Signed website intake"><p>Create a client scoped HMAC key for a website backend. The raw key is shown once; it is never stored or sent to the database. Requests are replay protected, idempotent per request ID and limited to 30 accepted leads per minute per key. Duplicate email or phone matches are retained with a manual review link.</p>
       <ActionForm label="Create signing key" success="Signing key created. Copy it into the website server's secret store now." onSave={createIntakeKey}>
         <label>Key label<input name="key_label" required maxLength={80} placeholder="Website contact form" /></label>

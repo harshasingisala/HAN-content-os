@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-05 · CRM duplicate review
+
+- Added append-only, client-scoped review decisions for signed-intake duplicate candidates. Staff can mark records as the same person or distinct people without merging/deleting records; reviewer and timestamp remain queryable.
+- Added tenant-scoped review controls in CRM and a database contract covering duplicate association, review persistence and cross-tenant denial. Local database execution remains blocked by WSL access denial.
+
 ## 2026-12-05 · Campaign QR and WhatsApp tracking
 
 - Added client/campaign-bound tracked links with channel-specific UTM parameters, anonymous HTTPS redirect handling and daily raw-visit aggregates that store no IP or device identifiers.

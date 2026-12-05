@@ -42,6 +42,8 @@ export type Lead = { id: string; organization_id: string; client_id: string; sta
   campaign_id: string | null; full_name: string; email: string | null; phone: string | null; company: string | null;
   source: string; notes: string; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null;
   utm_term: string | null; utm_content: string | null; duplicate_of: string | null; created_at: string; updated_at: string; converted_at: string | null }
+export type LeadDuplicateReview = Scope & { id: string; candidate_lead_id: string; matched_lead_id: string;
+  decision: 'same_person'|'distinct_people'; note: string; reviewed_by: string; reviewed_at: string }
 export type LeadActivity = { id: string; organization_id: string; client_id: string; lead_id: string; actor_id: string;
   kind: 'note' | 'call' | 'email' | 'meeting' | 'follow_up'; body: string; due_at: string | null; completed_at: string | null; created_at: string }
 export type FinanceSummary = { currency_code: string; gross_sales: string; refunds: string; adjustments: string; net_sales: string;
@@ -113,6 +115,7 @@ export type Database = { public: {
     lead_touchpoints: Table<LeadTouchpoint>
     campaign_tracking_links: Table<CampaignTrackingLink>
     campaign_link_daily_visits: Table<CampaignLinkDailyVisit>
+    lead_duplicate_reviews: Table<LeadDuplicateReview>
   }
   Views: Record<never, never>
   Functions: {
@@ -153,6 +156,7 @@ export type Database = { public: {
     create_crm_intake_key: { Args: { org:string;client:string;key_id:string;secret_hash:string;key_label:string;campaign?:string|null }; Returns:string }
     revoke_crm_intake_key: { Args: { org:string;client:string;key_id:string }; Returns:undefined }
     ingest_signed_crm_lead: { Args: { p_key_id:string;p_sent_at:number;p_request_id:string;p_signature:string;p_raw_body:string }; Returns:string }
+    crm_review_duplicate: { Args: { org:string;client:string;candidate:string;decision:'same_person'|'distinct_people';note?:string }; Returns:string }
     create_campaign_tracking_link: { Args:{org:string;client:string;link_id:string;slug_value:string;campaign:string;link_label:string;selected_channel:string;target_url:string}; Returns:string }
     set_campaign_tracking_link: { Args:{org:string;client:string;link_id:string;selected_status:string}; Returns:undefined }
     record_campaign_link_visit: { Args:{p_slug:string}; Returns:string }

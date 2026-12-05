@@ -1,5 +1,9 @@
 # Phase 1 database schema
 
+CRM duplicate decisions use `lead_duplicate_reviews`, an append-only client-scoped relation that references both the candidate and matched lead. Each review inserts a history row with reviewer, decision and timestamp; no lead row or stable ID is merged or deleted. Migration `20261205130000` adds the relation, scoped read policy and access-checked review RPC. Database application remains unverified while WSL access is denied.
+
+CRM duplicate decisions use `lead_duplicate_reviews`, an append-only client-scoped relation that references both the candidate and matched lead. Each review inserts another history row and records reviewer, decision and timestamp; neither lead row nor its stable ID is merged or deleted.
+
 | Migration | Relations and controls |
 | --- | --- |
 | [20261204135755](../supabase/migrations/20261204135755_identity_and_tenant_access.sql) | Organizations, admin memberships, explicit client grants, client settings and directory records. Trusted membership and tenant policy helpers live in a private schema. |

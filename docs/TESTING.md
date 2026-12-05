@@ -28,6 +28,8 @@ Unit contracts cover HTTPS and exact host allowlisting, authenticated request si
 
 The dashboard queries client-filtered database records for counts, approval work, scheduled/failing publication records, overdue follow-ups, analytics freshness and integration status. UI logic typechecks and builds; persisted rendering against local Supabase and Chromium verification are pending because WSL access is denied.
 
+The reference-driven calendar joins scoped content, publication variants and social accounts, and filters on real campaign/platform data. Month/week/day interaction, timezone rendering, theme persistence and responsive navigation build and lint successfully. Database-backed rendering and Chromium screenshot comparison remain blocked by WSL access denial.
+
 ## Analytics verification
 
 Earlier on 2026-12-05, the analytics migration chain through `20261204190333` applied to the isolated Phase 2 stack, and eight serialized integration tests plus the persisted-measurement Chromium workflow passed. A follow-up client-timezone migration (`20261204191203`) was added after the UTC/local-date boundary was reproduced. In this session, lint, typecheck, build, and all 17 unit tests pass, including the timezone-boundary unit case. The migration and database-backed integration/browser checks are currently blocked: even `wsl --list --verbose` returns `Wsl/E_ACCESSDENIED`, so the guarded stack script refuses to query or modify Docker. The new migration has not been applied. The eight prior integration passes do not verify this new migration. Provider HTTP tests use mocked responses only; live credentials and collection were not tested.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Reference-driven calendar experience
+
+- Reworked the persisted calendar to show both content records and platform publication records with real status labels, client-timezone dates, campaign/platform filters, month/week/day views, and direct content navigation.
+- Added a persisted light/dark preference, monochrome editorial component tokens, responsive bottom navigation with a functional More sheet, reduced-motion handling, and a touch-friendly mobile calendar agenda.
+- Calendar browser comparison remains unverified because local Supabase access is blocked; no fixture metrics are presented as production data.
+
 ## 2026-12-05 · Command Center drill-downs
 
 - Added persisted AI review counts and the latest saved report to the workspace overview, with direct navigation into those modules.

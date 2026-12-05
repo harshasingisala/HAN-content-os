@@ -25,7 +25,7 @@ const nav: { page: Page; mark: string }[] = [
 ]
 
 function Brand() {
-  return <div className="brand"><span className="brand-mark">H</span><div><strong>HAN</strong><small>CONTENT OS</small></div></div>
+  return <div className="brand"><div><strong>HAN</strong><small>MEDIA FACTORY</small></div></div>
 }
 
 function SignIn({ db }: { db: Db }) {
@@ -63,6 +63,15 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
   const [orgChoice, setOrg] = useState('')
   const [clientChoice, setClient] = useState('')
   const [item, setItem] = useState<string | null>(null)
+  const [moreOpen,setMoreOpen]=useState(false)
+  const [theme,setTheme]=useState<'light'|'dark'>(()=>{
+    try{return localStorage.getItem('han-theme')==='dark'?'dark':'light'}catch{return 'light'}
+  })
+  useEffect(()=>{
+    document.documentElement.dataset.theme=theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#080808':'#ffffff')
+    try{localStorage.setItem('han-theme',theme)}catch{/* Theme still applies for this session. */}
+  },[theme])
 
   const access = useQuery({ queryKey: ['access', session.user.id], queryFn: async () => {
     const [memberships, organizations] = await Promise.all([
@@ -98,7 +107,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
     </nav><div className="sidebar-footer"><span>{session.user.email}</span><SignOut db={db} /></div></aside>
     <main id="main-content" className="main">
       <header className="topbar">
-        <div><p className="eyebrow">{access.data?.organizations.find(row => row.id === org)?.name ?? 'HAN Media Factory'}</p><h1>{page}</h1></div>
+        <div className="topbar-heading"><Brand/><div><p className="eyebrow">{access.data?.organizations.find(row => row.id === org)?.name ?? 'HAN Media Factory'}</p><h1>{page}</h1></div></div>
         <div className="context">
           {(access.data?.organizations.length ?? 0) > 1 && <label>Organization<select value={org} onChange={event => {
             setOrg(event.target.value); setClient(''); setItem(null)
@@ -106,6 +115,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
           {!!clients.data?.length && <label>Active workspace<select value={client?.id ?? ''} onChange={event => {
             setClient(event.target.value); setItem(null)
           }}>{clients.data.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
+          <button type="button" className="theme-toggle" aria-label={`Switch to ${theme==='light'?'dark':'light'} mode`} onClick={()=>setTheme(value=>value==='light'?'dark':'light')}>{theme==='light'?'☾':'☼'}</button>
         </div>
       </header>
       <Notice error={clients.error} />
@@ -130,7 +140,8 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
         <button className="back" onClick={() => setItem(null)}>← All content</button><ContentDetail key={item} db={db} client={client} id={item} />
       </div> : <div className="stack" key={client.id}><div className="columns"><Campaigns db={db} client={client} />
         <NewContent db={db} client={client} onOpen={goToItem} /></div><ContentList db={db} client={client} onOpen={goToItem} /></div>)}
-      {client && page === 'Calendar' && <Calendar key={client.id} db={db} client={client} onOpen={goToItem} />}
+      {client && page === 'Calendar' && <Calendar key={client.id} db={db} client={client} onOpen={goToItem}
+        onCreate={()=>navigate('Content')} onNavigate={navigate} />}
       {client && page === 'Approvals' && <ContentList key={client.id} db={db} client={client} onOpen={goToItem} review />}
       {client && page === 'Assets' && <AssetLibrary key={client.id} db={db} client={client} />}
       {client && page === 'Publishing' && <Publishing key={client.id} db={db} client={client} actorId={session.user.id} />}
@@ -142,6 +153,19 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
       {client && page === 'Integrations' && <Integrations key={client.id} db={db} client={client} session={session} />}
       {client && page === 'Activity' && <ActivityHistory key={client.id} db={db} client={client} />}
     </main>
+    <nav className="mobile-bottom-nav" aria-label="Quick navigation">
+      <button type="button" aria-current={page==='Command Center'?'page':undefined} onClick={()=>navigate('Command Center')}><span aria-hidden="true">⌂</span>Home</button>
+      <button type="button" aria-current={page==='Calendar'?'page':undefined} onClick={()=>navigate('Calendar')}><span aria-hidden="true">▦</span>Calendar</button>
+      <button type="button" aria-current={page==='Content'?'page':undefined} onClick={()=>navigate('Content')}><span aria-hidden="true">＋</span>Create</button>
+      <button type="button" aria-current={page==='Analytics'?'page':undefined} onClick={()=>navigate('Analytics')}><span aria-hidden="true">▥</span>Analytics</button>
+      <button type="button" aria-expanded={moreOpen} onClick={()=>setMoreOpen(value=>!value)}><span aria-hidden="true">⊞</span>More</button>
+    </nav>
+    {moreOpen&&<div className="mobile-more-backdrop" onClick={()=>setMoreOpen(false)}><section className="mobile-more-sheet" role="dialog" aria-modal="true" aria-label="More sections" onClick={event=>event.stopPropagation()}>
+      <div className="section-row"><h2>More</h2><button type="button" onClick={()=>setMoreOpen(false)}>Close</button></div>
+      <div className="mobile-more-grid">{nav.filter(entry=>!['Command Center','Calendar','Content','Analytics'].includes(entry.page)).map(entry=><button key={entry.page}
+        type="button" onClick={()=>{navigate(entry.page);setMoreOpen(false)}}><span aria-hidden="true">{entry.mark}</span>{entry.page}</button>)}</div>
+      <div className="mobile-account"><span>{session.user.email}</span><SignOut db={db}/></div>
+    </section></div>}
   </div>
 }
 

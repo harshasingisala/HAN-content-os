@@ -22,4 +22,4 @@ Updated 2026-12-05.
 
 [Actual tests](TESTING.md) · [Schema and migrations](DATABASE_SCHEMA.md) · [Recovery results](RECOVERY_TEST_LOCAL.md)
 
-Next task: add remaining Command Center drill-downs and CRM duplicate resolution for manually imported records, then run pending database contracts once isolated local Supabase access is restored. Public tracking requires the deployed app's SPA fallback and public HTTPS origin; finance, AI, reporting, automation, CRM intake/tracking and AI evidence database integration remain unverified.
+Next task: finish durable duplicate decisions for manually imported leads and run pending database contracts once isolated local Supabase access is restored. Public tracking requires the deployed app's SPA fallback and public HTTPS origin; finance, AI, reporting, automation, CRM intake/tracking and AI evidence database integration remain unverified. Calendar theme/layout code passes build checks; interactive browser comparison remains pending because the database runtime is unavailable.

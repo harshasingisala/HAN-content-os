@@ -224,6 +224,6 @@ export default function App() {
   const redirect=/^\/r\/([A-Za-z0-9_-]{18,32})\/?$/.exec(location.pathname)
   if(supabase&&redirect)return <PublicCampaignRedirect db={supabase} slug={redirect[1]!}/>
   return supabase ? <SessionRoot db={supabase} /> : <main className="auth-shell"><section className="auth-card">
-    <Brand /><h1>Local setup required</h1><p>Configure a loopback Supabase URL and a publishable key in <code>.env.local</code>, then restart the app.</p>
+    <Brand /><h1>Supabase setup required</h1><p>Configure the local URL, or the exact authorized project URL and reference, plus its publishable key in <code>.env.local</code>, then restart the app.</p>
   </section></main>
 }

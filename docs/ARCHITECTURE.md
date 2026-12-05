@@ -2,7 +2,7 @@
 
 ## Implemented locally
 
-Phase 1 uses React, Vite, TypeScript, TanStack Query and Zod over Supabase Auth, PostgREST, PostgreSQL and private Storage. The browser uses an authenticated session with explicit RLS and grant checks. Changes to review state and upload finalization run in database transactions. The application accepts only a loopback Supabase URL in this phase. [Schema and migrations](DATABASE_SCHEMA.md)
+Phase 1 uses React, Vite, TypeScript, TanStack Query and Zod over Supabase Auth, PostgREST, PostgreSQL and private Storage. The browser uses an authenticated session with explicit RLS and grant checks. Changes to review state and upload finalization run in database transactions. The browser accepts loopback URLs for isolated development, or an HTTPS Supabase URL whose hostname exactly matches the explicitly configured project reference. The latter does not grant authorization or imply hosted verification. [Schema and migrations](DATABASE_SCHEMA.md)
 
 The Phase 2 integration API verifies bearer identity with Supabase Auth and checks client visibility with the same session. Connection RPCs enforce active membership, explicit client authorization, and enrolled MFA. PostgreSQL commits integration audit and outbox events with the corresponding state changes. The separate worker assumes the restricted `han_worker` role within short claim and completion transactions. Job fences expire after 60 seconds.
 

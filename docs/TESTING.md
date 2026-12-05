@@ -100,3 +100,8 @@ Tests create unique synthetic data and leave it in this isolated development env
 - Added an isolated database integration contract for same-batch duplicate linkage, audited follow-up decision, ambiguous match rejection and atomic rollback. It was not run because the Phase 2 database runtime is unavailable.
 - Added versioned migration `20261205140000_mega_phase2_crm_import_duplicate_association.sql`. It replaces the tenant-scoped import function and does not drop tables, records, or audit history. SQL execution and tenant/RLS database contracts remain pending isolated runtime access.
 - `npm run lint`, `npm run typecheck`, and `npm run build` pass. The build retains existing dependency annotation and chunk-size warnings.
+
+## Same-origin trusted API routing increment
+
+- AI Studio requests now target a validated same-origin API path; Vite proxies `/api` to the trusted local API. Static route tests reject external hosts, URL credentials, and non-API paths before any session bearer token is sent.
+- Unit tests pass (43 total); lint, typecheck, and production build pass. No production reverse proxy or live AI provider was available to verify end-to-end delivery.

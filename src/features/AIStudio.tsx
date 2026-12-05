@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { z } from 'zod'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data } from '../lib/api'
+import { sameOriginApiPath } from '../lib/server-api-url'
 import type { Db } from '../lib/api'
 import type { AiGeneration, AnalyticsObservation, AnalyticsSnapshot, Client } from '../lib/database'
 import { todayInTimezone } from '../lib/domain'
@@ -45,7 +46,7 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
       const session=await db.auth.getSession()
       if(session.error||!session.data.session)throw new Error('Sign in again to use the AI studio.')
       const selectedTask=value(form,'task'),analysis=['analysis','strategy','experiment'].includes(selectedTask)
-      const response=await fetch(`http://127.0.0.1:8787/api/ai/${analysis?'analyze':'generate'}`,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+session.data.session.access_token,
+      const response=await fetch(sameOriginApiPath(`/api/ai/${analysis?'analyze':'generate'}`),{method:'POST',redirect:'error',headers:{authorization:'Bearer '+session.data.session.access_token,
         'content-type':'application/json'},body:JSON.stringify(analysis?{...scope,provider:value(form,'provider'),task:selectedTask,periodFrom:value(form,'period_from'),periodTo:value(form,'period_to')}:
           {...scope,provider:value(form,'provider'),task:selectedTask,platform:value(form,'platform'),brandContext:value(form,'brand_context'),brief:value(form,'brief')})})
       const body=await response.json() as unknown

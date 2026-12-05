@@ -13,6 +13,11 @@
 - The migration rejects ambiguous matches and rolls the full import back rather than linking a candidate arbitrarily. Unit coverage covers normalized email/phone detection; the tenant-scoped database contract covers same-batch linkage, audit decisions, ambiguous rejection and transaction rollback.
 - The new migration is versioned but remains unapplied until a database runtime is available for SQL contract verification.
 
+## 2026-12-05 · Same-origin AI API routing
+
+- Removed the AI Studio's hard-coded localhost API target. AI requests now use a validated same-origin `/api/ai/...` path so the authenticated session stays on the application origin and can reach a deployed trusted API.
+- Vite proxies the complete `/api` prefix to the local API during development. Added tests that reject cross-origin and non-API targets. Live AI still requires server provider configuration.
+
 ## 2026-12-05 · Reference-driven calendar experience
 
 - Reworked the persisted calendar to show both content records and platform publication records with real status labels, client-timezone dates, campaign/platform filters, month/week/day views, and direct content navigation.

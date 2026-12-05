@@ -1,6 +1,6 @@
 # Pending verification
 
-Updated 2026-12-05. This checklist separates isolated database verification from external authorization. No hosted migrations or provider requests were made for the AI readiness increment.
+Updated 2026-12-05. This checklist separates isolated database verification from external authorization. No hosted migrations or provider requests were made for this publishing-history increment.
 
 ## Migrations awaiting isolated database verification
 
@@ -18,6 +18,7 @@ The latest explicitly recorded isolated migration verification is `2026120419033
 - `20261205130000_mega_phase2_crm_duplicate_review.sql`
 - `20261205140000_mega_phase2_crm_import_duplicate_association.sql`
 - `20261205150000_mega_phase2_ai_brand_guidelines.sql`
+- `20261205160000_mega_phase2_publication_delivery_history.sql`
 
 Current blocker: WSL returns `Wsl/E_ACCESSDENIED`, so the isolated Supabase database runtime is unavailable. Do not apply this migration chain to the hosted Supabase project as a substitute.
 

@@ -104,24 +104,56 @@ test('manual publishing keeps destination approvals and historical evidence scop
     }
     const confirmedPublication = await queue(confirmedVariant)
     const uncertainPublication = await queue(uncertainVariant)
+    const queuedHistory = expectData(await owner.rpc('publication_delivery_history', { org, client }))
+    const queuedJob = queuedHistory.find(row => row.publication_id === confirmedPublication)
+    assert.deepEqual(Object.keys(queuedJob).sort(),['account_name','attempt_count','attempt_finished_at','attempt_number','attempt_outcome',
+      'attempt_started_at','job_status','max_attempts','next_attempt_at','platform','publication_id','publication_status','result_code','scheduled_at'].sort())
+    assert.equal(queuedJob.job_status, 'queued')
+    assert.equal(queuedJob.attempt_count, 0)
+    assert.equal(queuedJob.attempt_number, null)
+    assert.ok((await outsider.rpc('publication_delivery_history', { org, client })).error)
     assert.ok((await command(owner, confirmedVariant, 'schedule', { scheduled })).error)
     worker = provisionPhase2Worker()
     const calls = []
     const publisher = socialPublishing(async input => {
       const address = new URL(String(input))
       calls.push(address.host)
+      if(address.host==='api.linkedin.com'&&calls.filter(host=>host==='api.linkedin.com').length===1)
+        return new Response(null,{status:429,headers:{'retry-after':'30'}})
       return address.host === 'api.linkedin.com' ? new Response(null, {
         status: 201, headers: { 'x-restli-id': 'urn:li:share:123456789' },
       }) : new Response(null, { status: 503 })
     })
-    for (let count = 0; count < 2; count++) {
-      assert.equal(await runNextJob(worker.sql, new ProviderRegistry(), () => {}, { vault, publisher }), true)
-    }
-    assert.deepEqual(calls.sort(), ['api.linkedin.com', 'graph.facebook.com'])
+    await env.sql`update han_jobs.jobs set due_at=case when idempotency_key=${confirmedPublication} then clock_timestamp()-interval '2 seconds'
+      else clock_timestamp()+interval '10 minutes' end where idempotency_key in (${confirmedPublication},${uncertainPublication})`
+    assert.equal(await runNextJob(worker.sql, new ProviderRegistry(), () => {}, { vault, publisher }), true)
+    const retryHistory=expectData(await owner.rpc('publication_delivery_history',{org,client}))
+      .find(row=>row.publication_id===confirmedPublication&&row.attempt_number!==null)
+    assert.equal(retryHistory.job_status,'retry')
+    assert.equal(retryHistory.attempt_count,1)
+    assert.equal(retryHistory.attempt_outcome,'retry')
+    assert.equal(retryHistory.result_code,'rate_limited')
+    assert.ok(retryHistory.next_attempt_at)
+    await env.sql`update han_jobs.jobs set due_at=clock_timestamp()-interval '2 seconds' where idempotency_key=${uncertainPublication}`
+    assert.equal(await runNextJob(worker.sql, new ProviderRegistry(), () => {}, { vault, publisher }), true)
+    await env.sql`update han_jobs.jobs set due_at=clock_timestamp()-interval '2 seconds' where idempotency_key=${confirmedPublication}`
+    assert.equal(await runNextJob(worker.sql, new ProviderRegistry(), () => {}, { vault, publisher }), true)
+    assert.deepEqual(calls.sort(), ['api.linkedin.com', 'api.linkedin.com', 'graph.facebook.com'])
     const [after, uncertain] = await Promise.all([confirmedPublication, uncertainPublication].map(id =>
       owner.from('publications').select('status,external_id').eq('id', id).single().then(expectData)))
     assert.deepEqual(after, { status: 'provider_confirmed', external_id: 'urn:li:share:123456789' })
     assert.deepEqual(uncertain, { status: 'reconcile_required', external_id: null })
+    const deliveryHistory = expectData(await owner.rpc('publication_delivery_history', { org, client }))
+    const confirmedAttempts = deliveryHistory.filter(row => row.publication_id === confirmedPublication && row.attempt_number !== null)
+    assert.equal(confirmedAttempts.length, 2)
+    assert.deepEqual(confirmedAttempts.map(row=>[row.attempt_number,row.attempt_outcome,row.result_code]),[
+      [2,'succeeded','provider_confirmed'],[1,'retry','rate_limited'],
+    ])
+    assert.equal(confirmedAttempts[0].job_status, 'succeeded')
+    const uncertainAttempt = deliveryHistory.find(row => row.publication_id === uncertainPublication && row.attempt_number !== null)
+    assert.equal(uncertainAttempt.job_status, 'blocked')
+    assert.equal(uncertainAttempt.publication_status, 'reconcile_required')
+    assert.equal(uncertainAttempt.result_code, 'publication_uncertain')
     assert.equal(await runNextJob(worker.sql, new ProviderRegistry(), () => {}, { vault, publisher }), false)
   } finally {
     await Promise.all([env.sql.end({ timeout: 5 }), worker?.close()])

@@ -71,6 +71,8 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await expect(page.getByText('Revision 2 · Approved', { exact: true })).toBeVisible()
   if (process.env.HAN_TEST_STACK === 'mega_phase2') {
     await openPage('Publishing')
+    await expect(page.getByRole('heading', { name: 'Automatic delivery attempts' })).toBeVisible()
+    await expect(page.getByText('No automatic publishing jobs have been created.')).toBeVisible()
     await page.getByRole('combobox', { name: 'Platform', exact: true }).selectOption('linkedin')
     await page.getByLabel('Account name').fill('Browser company page')
     await page.getByRole('button', { name: 'Add manual account' }).click()
@@ -81,6 +83,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await page.getByLabel('Post URL').fill('https://www.linkedin.com/feed/update/synthetic-browser')
     await page.getByRole('button', { name: 'Confirm manual publication' }).click()
     await expect(page.getByText('Manually confirmed', { exact: true })).toBeVisible()
+    await expect(page.getByText('No automatic publishing jobs have been created.')).toBeVisible()
     await openPage('Analytics')
     await page.getByLabel('Metric').selectOption('impressions')
     await page.getByLabel('Value').fill('1234')

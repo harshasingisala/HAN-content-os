@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, done, type Db } from '../lib/api'
-import type { Asset, Client, Content, Publication, PublicationVariant, SocialAccount } from '../lib/database'
+import type { Asset, Client, Content, Publication, PublicationDeliveryHistory, PublicationVariant, SocialAccount } from '../lib/database'
 import { clientTimeInput, formatLocal, nameSchema, utcFromClientTime } from '../lib/domain'
 import { Download } from './ContentDetail'
 
@@ -37,6 +37,8 @@ export function Publishing({ db, client, actorId }: { db: Db; client: Client; ac
       return { accounts: data(accounts), content: data(content), publications: data(publications) }
     },
   })
+  const deliveryHistory=useQuery({queryKey:['publication-delivery-history',actorId,client.id],queryFn:async()=>
+    data(await db.rpc('publication_delivery_history',args)) as PublicationDeliveryHistory[]})
   const item = index.data?.content.find(row => row.id === contentChoice) ?? index.data?.content[0]
   const details = useQuery({
     queryKey: ['publishing-content', actorId, client.id, item?.id], enabled: Boolean(item),
@@ -62,8 +64,10 @@ export function Publishing({ db, client, actorId }: { db: Db; client: Client; ac
     if (!latest.has(variant.account_id)) latest.set(variant.account_id, variant.id)
   }
   const assets = details.data?.assets.filter(asset => asset.attached_revision === item?.revision) ?? []
+  const deliveryGroups=new Map<string,PublicationDeliveryHistory[]>()
+  for(const row of deliveryHistory.data??[]){const rows=deliveryGroups.get(row.publication_id)??[];rows.push(row);deliveryGroups.set(row.publication_id,rows)}
   return <div className="stack">
-    <Notice error={index.error ?? details.error} />
+    <Notice error={index.error ?? details.error ?? deliveryHistory.error} />
     {index.isPending && <p role="status">Loading publications…</p>}
     <Panel title="Social accounts">
       <ul className="rows">{accounts.map(account => <li key={account.id}><strong>{account.name}</strong>
@@ -120,6 +124,25 @@ export function Publishing({ db, client, actorId }: { db: Db; client: Client; ac
         <span>{accounts.find(account => account.id === publication.account_id)?.name}</span>
         <span>{publicationStatus[publication.status]}</span>
       </li>)}</ul>
+    </Panel>
+    <Panel title="Automatic delivery attempts">
+      <p>These records show persisted worker jobs. A provider-rejected post may retry automatically; uncertain publication outcomes require reconciliation and are never blindly resent.</p>
+      {deliveryHistory.isPending&&<p role="status">Loading delivery job history…</p>}
+      {!deliveryHistory.isPending&&!deliveryHistory.isError&&!deliveryGroups.size&&<Empty>No automatic publishing jobs have been created.</Empty>}
+      {[...deliveryGroups.entries()].map(([publicationId,rows])=>{const current=rows[0];return <section className="stack" key={publicationId}>
+        <h3>{current.account_name} · {destinations[current.platform].label}</h3>
+        <p>Publication {publicationStatus[current.publication_status as Publication['status']]??current.publication_status.replaceAll('_',' ')} ·
+          job {current.job_status??'unavailable'} · {current.attempt_count??0}/{current.max_attempts??0} attempts · scheduled {formatLocal(current.scheduled_at,client.timezone)}</p>
+        {current.job_status==='retry'&&current.next_attempt_at&&<p role="status">Automatic retry due {formatLocal(current.next_attempt_at,client.timezone)}.</p>}
+        {current.job_status==='dead'&&<p role="alert">Automatic retries are exhausted. Review the attempt reason before taking action.</p>}
+        {current.publication_status==='reconcile_required'&&<p role="alert">The provider outcome is uncertain. Reconcile the provider post before retrying to avoid a duplicate.</p>}
+        {rows.some(row=>row.attempt_number!==null)&&<ol className="rows">{rows.filter(row=>row.attempt_number!==null).map(row=><li key={`${publicationId}:${row.attempt_number}`}>
+          <strong>Attempt {row.attempt_number} · {row.attempt_outcome??'running'}</strong>
+          <small>{row.result_code??'No result recorded'} · started {row.attempt_started_at?formatLocal(row.attempt_started_at,client.timezone):'time unavailable'}
+            {row.attempt_finished_at?` · finished ${formatLocal(row.attempt_finished_at,client.timezone)}`:''}</small>
+        </li>)}</ol>}
+      </section>})}
+      {deliveryHistory.data?.length===200&&<p role="status">Showing the 200 most recently scheduled automatic publications.</p>}
     </Panel>
   </div>
 }

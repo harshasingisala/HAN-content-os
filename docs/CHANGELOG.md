@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Visible publishing job and attempt history
+
+- Added an authenticated client-scoped RPC that exposes automatic publication job status, attempt count, retry due time and safe result codes without granting direct access to restricted worker tables.
+- Added the Publishing workspace view for queued/running/retrying/succeeded/blocked/dead delivery, retained attempts and explicit reconciliation guidance when provider outcomes are uncertain. Manual publishing continues to show only its real database state.
+- Added contract assertions for queued, confirmed and uncertain jobs plus cross-tenant denial. Migration `20261205160000_mega_phase2_publication_delivery_history.sql` and the database/browser contracts remain pending isolated runtime verification.
+
 ## 2026-12-05 · Explicit AI model-access checks
 
 - AI provider readiness now reports configured model names, whether exact cost rates are available, and a distinct `configured_unverified` state without exposing secret values.

@@ -24,6 +24,10 @@ export type Publication = Scope & { id: string; variant_id: string; account_id: 
   status: 'scheduled' | 'cancelled' | 'manually_confirmed' | 'queued' | 'provider_confirmed' | 'provider_failed' | 'reconcile_required';
   scheduled_at: string; published_at: string | null; post_url: string | null; external_id: string | null;
   evidence_note: string | null; evidence_asset_id: string | null; confirmed_by: string | null }
+export type PublicationDeliveryHistory = { publication_id:string;publication_status:string;scheduled_at:string;account_name:string;platform:SocialPlatform;
+  job_status:'queued'|'running'|'retry'|'succeeded'|'blocked'|'dead'|null;attempt_count:number|null;max_attempts:number|null;next_attempt_at:string|null;
+  attempt_number:number|null;attempt_outcome:'succeeded'|'blocked'|'retry'|'dead'|'lease_expired'|null;result_code:string|null;
+  attempt_started_at:string|null;attempt_finished_at:string|null }
 export type AnalyticsMetric = { code: string; label: string; unit: 'count' | 'seconds' | 'minutes' | 'ratio' | 'currency';
   aggregation: 'sum' | 'latest' | 'weighted_mean'; paid_breakdown: boolean; description: string; active: boolean }
 export type AnalyticsSnapshot = Scope & { id: string; idempotency_key: string; source: string; source_label: string;
@@ -136,6 +140,7 @@ export type Database = { public: {
       Returns: string }
     automatic_publication: { Args: { org: string; client: string; variant: string; action: 'schedule' | 'cancel'; scheduled?: string };
       Returns: string }
+    publication_delivery_history: { Args: { org:string;client:string }; Returns:PublicationDeliveryHistory[] }
     record_manual_analytics_snapshot: { Args: { org: string; client: string; snapshot: string; idempotency: string;
       period_from: string; period_to: string; metric: string; amount: number; currency?: string | null; paid?: string;
       dimension?: string; dimension_id?: string | null }; Returns: string }

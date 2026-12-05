@@ -9,7 +9,7 @@ import { ProviderRegistry } from '../../server/providers.ts'
 import { runNextJob } from '../../server/worker.ts'
 
 test('manual analytics remains immutable, tenant-scoped, source-labelled and distinct from missing data', async () => {
-  assert.equal(process.env.HAN_TEST_STACK, 'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env = localEnvironment()
   try {
     const fixture = await provisionFixture(env)
@@ -59,7 +59,7 @@ test('manual analytics remains immutable, tenant-scoped, source-labelled and dis
 })
 
 test('authorized analytics sync runs as a fenced worker and persists normalized provider data with gaps', async () => {
-  assert.equal(process.env.HAN_TEST_STACK, 'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env = localEnvironment()
   let worker
   try {

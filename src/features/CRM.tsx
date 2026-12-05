@@ -64,8 +64,10 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
       touchpoints:data(touchpoints) as LeadTouchpoint[],transactions:data(transactions) as SalesTransaction[] }
   } })
   async function addLead(values: FormData) {
+    const leadEmail = value(values, 'email').trim(), leadPhone = value(values, 'phone').trim()
+    if (!leadEmail && !leadPhone) throw new Error('Enter an email address or phone number for this lead.')
     const response = await db.rpc('crm_create_lead', { ...scope, lead_name: value(values, 'name').trim(),
-      lead_email: value(values, 'email').trim() || null, lead_phone: value(values, 'phone').trim() || null,
+      lead_email: leadEmail || null, lead_phone: leadPhone || null,
       lead_company: value(values, 'company').trim() || null, lead_source: value(values, 'source').trim() || 'manual',
       lead_notes: value(values, 'notes').trim(), campaign: value(values, 'campaign') || null,
       utm_source: value(values, 'utm_source').trim() || null, utm_medium: value(values, 'utm_medium').trim() || null,

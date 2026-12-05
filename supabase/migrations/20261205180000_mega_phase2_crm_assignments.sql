@@ -23,12 +23,12 @@ create policy lead_assignment_history_read on public.lead_assignment_history for
 create function public.crm_assignment_directory(org uuid,client uuid)
 returns table(user_id uuid,display_label text,role text)
 language sql stable security definer set search_path = '' as $$
-  select m.user_id,coalesce(nullif(pg_catalog.btrim(u.raw_user_meta_data->>'full_name'),''),u.email,m.user_id::text),m.role
+  select m.user_id,coalesce(nullif(pg_catalog.btrim(u.raw_user_meta_data->>'full_name'),''),u.email,m.user_id::text) as display_label,m.role
   from public.admin_memberships m join auth.users u on u.id=m.user_id
   where m.organization_id=org and m.active and han_private.can_access(org,client)
     and (m.role='owner' or exists(select 1 from public.admin_client_access a where a.organization_id=org
       and a.client_id=client and a.user_id=m.user_id))
-  order by display_label,m.user_id;
+  order by 2,m.user_id;
 $$;
 revoke execute on function public.crm_assignment_directory(uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.crm_assignment_directory(uuid,uuid) to authenticated;

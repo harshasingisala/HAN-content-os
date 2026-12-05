@@ -47,7 +47,7 @@ begin
   if not han_private.can_access(org,client) then raise exception 'Client access required' using errcode='42501'; end if;
   if slug_value !~ '^[A-Za-z0-9_-]{18,32}$' or length(btrim(link_label)) not between 1 and 100
     or selected_channel not in ('qr','whatsapp','social','email','other') or length(target_url) not between 12 and 2048
-    or target_url !~ '^https://' or target_url !~ '^https://[^/]*@' or target_url ~ '#' or not exists(
+    or target_url !~ '^https://' or target_url ~ '^https://[^/]*@' or target_url ~ '#' or not exists(
       select 1 from public.campaigns c where c.id=campaign and c.organization_id=org and c.client_id=client)
     then raise exception 'Tracking link configuration is invalid' using errcode='22023'; end if;
   insert into public.campaign_tracking_links(id,organization_id,client_id,campaign_id,slug,label,channel,destination_url,created_by)

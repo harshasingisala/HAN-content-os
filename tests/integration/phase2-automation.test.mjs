@@ -4,13 +4,13 @@ import { test } from 'node:test'
 import { expectData, localEnvironment, provisionFixture } from '../../scripts/local-fixtures.mjs'
 
 test('n8n configuration is tenant scoped and delivery remains disabled until signed activation',async()=>{
-  assert.equal(process.env.HAN_TEST_STACK,'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env),owner=env.browser(),outsider=env.browser()
     expectData(await owner.auth.signInWithPassword({email:fixture.owner.email,password:fixture.owner.password}))
     expectData(await outsider.auth.signInWithPassword({email:fixture.outsider.email,password:fixture.outsider.password}))
-    const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'Automation fixture'}).select('id').single()).id
+    const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'Automation fixture',timezone:'Asia/Kolkata'}).select('id').single()).id
     const connection=randomUUID()
     await env.sql`insert into public.integration_connections(id,organization_id,client_id,provider,label,status,created_by)
       values(${connection},${fixture.org},${client},'n8n','Synthetic automation','awaiting_authorization',${fixture.owner.id})`

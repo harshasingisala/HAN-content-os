@@ -10,8 +10,10 @@ declare campaign uuid;
 declare content uuid;
 declare account uuid;
 declare fingerprint text;
+declare client_timezone text;
 begin
   if not han_private.can_access(org,client) then raise exception 'Client access required' using errcode = '42501'; end if;
+  select c.timezone into client_timezone from public.clients c where c.id=client and c.organization_id=org;
   if period_from is null or period_to is null or metric is null or amount is null or paid is null or dimension is null
     then raise exception 'Analytics fields are required' using errcode = '22023'; end if;
   fingerprint := pg_catalog.md5(pg_catalog.concat_ws('|',org::text,client::text,period_from::text,period_to::text,
@@ -28,7 +30,7 @@ begin
   end if;
   select * into metric_info from public.analytics_metric_dictionary m where m.code = metric and m.active;
   if metric_info.code is null or amount < 0 or amount > 999999999999999999.999999
-    or period_from > period_to or period_to > current_date
+    or period_from > period_to or period_to > (pg_catalog.clock_timestamp() at time zone client_timezone)::date
     or paid not in ('organic','paid','unknown','total')
     or (metric_info.unit = 'currency' and (currency is null or currency !~ '^[A-Z]{3}$'))
     or (metric_info.unit <> 'currency' and currency is not null) then

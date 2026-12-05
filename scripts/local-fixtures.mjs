@@ -11,7 +11,8 @@ function loopback(value, protocols, port) {
 }
 
 export function localEnvironment() {
-  const profiles = { phase1: [55321, 55322], mega_phase2: [55341, 55342], mega_phase2_clean: [55351, 55352] }
+  const profiles = { phase1: [55321, 55322], mega_phase2: [55341, 55342], mega_phase2_clean: [55351, 55352],
+    mega_phase2_audit: [55441, 55442] }
   const ports = profiles[process.env.HAN_TEST_STACK ?? 'phase1']
   if (!ports) throw new Error('Unknown local test profile.')
   const api = loopback(process.env.HAN_TEST_API_URL, ['http:'], ports[0]).replace(/\/$/, '')

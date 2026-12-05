@@ -10,6 +10,7 @@ create table public.webhook_subscriptions (
   created_by uuid not null references auth.users(id) on delete restrict,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  unique (organization_id,client_id,id),
   unique (organization_id,client_id,connection_id),
   foreign key (organization_id,client_id,connection_id) references public.integration_connections(organization_id,client_id,id) on delete restrict,
   foreign key (organization_id,client_id) references public.clients(organization_id,id) on delete restrict,

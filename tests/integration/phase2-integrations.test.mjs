@@ -9,7 +9,7 @@ import { expectData, localEnvironment, provisionFixture } from '../../scripts/lo
 import { provisionPhase2Worker } from '../../scripts/phase2-worker-login.mjs'
 
 test('integration API enforces scoped live identity and worker outcomes are durable', async () => {
-  assert.equal(process.env.HAN_TEST_STACK, 'mega_phase2', 'Use the isolated Phase 2 stack')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK), 'Use the isolated Phase 2 stack')
   const env = localEnvironment()
   const server = integrationApi(process.env.HAN_TEST_API_URL, process.env.HAN_TEST_PUBLIC_KEY)
   server.listen(0, '127.0.0.1')

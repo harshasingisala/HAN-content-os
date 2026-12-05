@@ -113,9 +113,10 @@ begin
   if p_key_id is null or p_request_id is null or p_sent_at is null or abs(extract(epoch from occurred)*1000-p_sent_at)>300000
     or p_raw_body is null or length(p_raw_body)>12000
     or p_signature !~ '^[a-f0-9]{64}$' then raise exception 'Signed intake request is invalid or expired' using errcode='22023'; end if;
-  select k,s.secret_hash into intake,signing_key from public.crm_intake_keys k join han_jobs.crm_intake_secrets s
-    on s.key_id=k.id
-    where k.id=p_key_id and k.revoked_at is null for update of k;
+  select k.* into intake from public.crm_intake_keys k join han_jobs.crm_intake_secrets s
+    on s.key_id=k.id where k.id=p_key_id and k.revoked_at is null for update of k;
+  if not found then raise exception 'Signed intake credentials are invalid' using errcode='42501'; end if;
+  select s.secret_hash into signing_key from han_jobs.crm_intake_secrets s where s.key_id=intake.id;
   if not found then raise exception 'Signed intake credentials are invalid' using errcode='42501'; end if;
   expected:=extensions.hmac(pg_catalog.convert_to(p_sent_at::text||'.'||p_request_id::text||'.'||p_raw_body,'UTF8'),signing_key,'sha256');
   supplied:=pg_catalog.decode(p_signature,'hex');
@@ -168,7 +169,7 @@ begin
   insert into public.activity_logs(organization_id,client_id,actor_id,entity_id,event)
     values(intake.organization_id,intake.client_id,intake.created_by,lead_id,'crm.lead_created');
   insert into han_jobs.outbox(organization_id,client_id,entity_id,correlation_id,event_type)
-    values(intake.organization_id,intake.client_id,lead_id,request_id,'crm.lead_created');
+    values(intake.organization_id,intake.client_id,lead_id,p_request_id,'crm.lead_created');
   insert into han_jobs.crm_intake_requests(key_id,request_id,lead_id) values(p_key_id,p_request_id,lead_id);
   update public.crm_intake_keys set last_used_at=occurred where id=p_key_id;
   return lead_id;

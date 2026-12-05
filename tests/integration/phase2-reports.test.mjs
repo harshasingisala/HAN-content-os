@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { expectData, localEnvironment, provisionFixture } from '../../scripts/local-fixtures.mjs'
 
 test('reports snapshot actual scoped records and audit CSV/PDF exports',async()=>{
-  assert.equal(process.env.HAN_TEST_STACK,'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env),owner=env.browser(),outsider=env.browser()
@@ -18,7 +18,7 @@ test('reports snapshot actual scoped records and audit CSV/PDF exports',async()=
     const convertedStage=expectData(await owner.from('crm_pipeline_stages').select('id').eq('organization_id',fixture.org).eq('client_id',client)
       .eq('stage_key','converted').single()).id
     expectData(await owner.rpc('crm_move_lead',{...scope,lead,next_stage:convertedStage,note:'Sale confirmed'}))
-    expectData(await owner.rpc('record_financial_transaction',{...scope,transaction_type:'sale',occurred:now.toISOString(),currency:'INR',amount_value:'12.000001',
+    expectData(await owner.rpc('record_financial_transaction',{...scope,transaction_type:'sale',occurred:new Date().toISOString(),currency:'INR',amount_value:'12.000001',
       lead,campaign,source:'synthetic_report_fixture',external_ref:'report-sale'}))
     expectData(await owner.rpc('record_financial_transaction',{...scope,transaction_type:'sale',occurred:now.toISOString(),currency:'INR',amount_value:'4.000000',
       source:'synthetic_report_fixture',external_ref:'unattributed-report-sale'}))

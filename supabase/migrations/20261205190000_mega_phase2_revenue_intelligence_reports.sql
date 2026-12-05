@@ -79,8 +79,8 @@ begin
       'Campaign ROI uses net attributed client sales from the selected saved attribution run and campaign-tagged marketing costs in this report period.',
       'Campaign ROI excludes unassigned marketing costs. A missing attribution run or zero campaign cost produces no ROI percentage.',
       'Pending duplicate lead candidates are counted as separate CRM records until a reviewer resolves them.',
-      'Client revenue is separate from HAN Media Factory service revenue; service fees are not recorded in the client sales ledger.')),
-    'attribution',attribution_breakdown,
+      'Client revenue is separate from HAN Media Factory service revenue; service fees are not recorded in the client sales ledger.'),
+    'attribution',attribution_breakdown),
     calculation_version=2
   where r.id=result and r.organization_id=org and r.client_id=client;
   return result;

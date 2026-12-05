@@ -4,13 +4,13 @@ import { test } from 'node:test'
 import { expectData,localEnvironment,provisionFixture } from '../../scripts/local-fixtures.mjs'
 
 test('campaign link redirects count daily raw visits and remain tenant scoped and pausable',async()=>{
-  assert.equal(process.env.HAN_TEST_STACK,'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env),owner=env.browser(),publicClient=env.browser(),outsider=env.browser()
     expectData(await owner.auth.signInWithPassword({email:fixture.owner.email,password:fixture.owner.password}))
     expectData(await outsider.auth.signInWithPassword({email:fixture.outsider.email,password:fixture.outsider.password}))
-    const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'Campaign link fixture'}).select('id').single()).id
+    const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'Campaign link fixture',timezone:'Asia/Kolkata'}).select('id').single()).id
     const campaign=expectData(await owner.from('campaigns').insert({organization_id:fixture.org,client_id:client,name:'Tracked launch'}).select('id').single()).id
     const link=randomUUID(),slug=randomBytes(18).toString('base64url'),target='https://example.test/offer?utm_source=qr&utm_medium=offline&utm_campaign=tracked'
     expectData(await owner.rpc('create_campaign_tracking_link',{org:fixture.org,client,link_id:link,slug_value:slug,campaign,

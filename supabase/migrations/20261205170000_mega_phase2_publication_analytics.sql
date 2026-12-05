@@ -16,8 +16,10 @@ returns uuid language plpgsql security definer set search_path = '' as $$
 declare existing public.analytics_snapshots;
 declare metric_info public.analytics_metric_dictionary;
 declare existing_observation public.analytics_observations;
+declare client_timezone text;
 begin
   if not han_private.can_access(org,client) then raise exception 'Client access required' using errcode='42501'; end if;
+  select c.timezone into client_timezone from public.clients c where c.id=client and c.organization_id=org;
   select * into existing from public.analytics_snapshots s where s.organization_id=org and s.client_id=client
     and s.idempotency_key=idempotency for update;
   if existing.id is not null then
@@ -34,7 +36,8 @@ begin
   end if;
   select * into metric_info from public.analytics_metric_dictionary m where m.code=metric and m.active;
   if metric_info.code is null or amount is null or amount<0 or amount>999999999999999999.999999
-    or period_from is null or period_to is null or period_from>period_to or period_to>current_date
+    or period_from is null or period_to is null or period_from>period_to
+    or period_to>(pg_catalog.clock_timestamp() at time zone client_timezone)::date
     or paid not in ('organic','paid','unknown','total')
     or (metric_info.unit='currency' and currency !~ '^[A-Z]{3}$')
     or (metric_info.unit<>'currency' and currency is not null) then
@@ -42,7 +45,7 @@ begin
   end if;
   if not exists(select 1 from public.publications p where p.id=publication and p.organization_id=org and p.client_id=client
     and p.status in ('manually_confirmed','provider_confirmed') and p.published_at is not null
-    and period_to >= (p.published_at at time zone 'UTC')::date) then
+    and period_to >= (p.published_at at time zone client_timezone)::date) then
     raise exception 'Choose a confirmed publication and a measurement period that reaches its publication date' using errcode='22023';
   end if;
   insert into public.analytics_snapshots(id,organization_id,client_id,idempotency_key,source,source_label,

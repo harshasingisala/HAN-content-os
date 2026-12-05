@@ -1,7 +1,7 @@
 alter table public.attribution_allocations add column utm_content text;
 alter table public.attribution_allocations add constraint attribution_allocations_utm_content_length
   check (utm_content is null or length(utm_content)<=200);
-alter table public.attribution_allocations drop constraint attribution_allocations_attribution_run_id_transaction_id_campaign_id_key;
+alter table public.attribution_allocations drop constraint attribution_allocations_attribution_run_id_transaction_id_c_key;
 create unique index attribution_allocations_touch_identity
   on public.attribution_allocations(attribution_run_id,transaction_id,campaign_id,utm_content) nulls not distinct;
 create index attribution_by_content

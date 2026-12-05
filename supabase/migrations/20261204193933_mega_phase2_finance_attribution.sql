@@ -236,7 +236,7 @@ begin
       raise exception 'Original sale is unavailable, has a different currency or occurred after this adjustment' using errcode = '22023'; end if;
     select parent.amount - coalesce(sum(case when t.record_type = 'refund' then t.amount when t.record_type = 'adjustment' then -t.amount else 0 end),0)
       into family_balance from public.sales_transactions t where t.original_transaction_id = original and t.organization_id = org and t.client_id = client;
-    if family_balance - case when transaction_type = 'refund' then amount_value else -amount_value end < 0 then
+    if family_balance - (case when transaction_type = 'refund' then amount_value else -amount_value end) < 0 then
       raise exception 'Refund or adjustment would exceed eligible sale revenue' using errcode = '22023'; end if;
   end if;
   if external_ref is not null and exists (select 1 from public.sales_transactions t where t.organization_id = org
@@ -247,7 +247,7 @@ begin
   values(org,client,transaction_type,occurred,currency,amount_value,original,
     case when transaction_type = 'sale' then lead else parent.lead_id end,
     case when transaction_type = 'sale' then campaign else parent.campaign_id end,
-    pg_catalog.btrim(source),external_ref,nullif(memo,''),auth.uid()) returning id into result;
+    pg_catalog.btrim(source),external_ref,coalesce(nullif(memo,''),''),auth.uid()) returning id into result;
   insert into public.activity_logs(organization_id,client_id,actor_id,entity_id,event)
     values(org,client,auth.uid(),result,'finance.transaction_recorded');
   insert into han_jobs.outbox(organization_id,client_id,entity_id,correlation_id,event_type)
@@ -273,7 +273,7 @@ begin
     or length(btrim(source)) not between 1 and 80 or length(coalesce(memo,'')) > 1000 then
     raise exception 'Invalid marketing cost' using errcode = '22023'; end if;
   insert into public.marketing_costs(organization_id,client_id,incurred_on,currency_code,amount,source,campaign_id,external_reference,memo,recorded_by)
-    values(org,client,incurred,currency,amount_value,btrim(source),campaign,external_ref,nullif(memo,''),auth.uid()) returning id into result;
+    values(org,client,incurred,currency,amount_value,btrim(source),campaign,external_ref,coalesce(nullif(memo,''),''),auth.uid()) returning id into result;
   insert into public.activity_logs(organization_id,client_id,actor_id,entity_id,event)
     values(org,client,auth.uid(),result,'finance.cost_recorded');
   insert into han_jobs.outbox(organization_id,client_id,entity_id,correlation_id,event_type)
@@ -556,8 +556,8 @@ language sql stable security invoker set search_path = '' as $$
     t.original_transaction_id,t.lead_id,t.campaign_id,t.memo
     from public.sales_transactions t,scoped s where t.organization_id=org and t.client_id=client
       and (t.occurred_at at time zone s.timezone)::date between period_from and period_to),
-  costs as (select c.id,'marketing_cost'::text,c.incurred_on::timestamp at time zone s.timezone,c.currency_code,c.amount,
-    c.source,c.external_reference,null::uuid,null::uuid,c.campaign_id,c.memo from public.marketing_costs c,scoped s
+  costs as (select c.id,'marketing_cost'::text as kind,c.incurred_on::timestamp at time zone s.timezone as occurred_at,c.currency_code,c.amount,
+    c.source,c.external_reference,null::uuid as original_transaction_id,null::uuid as lead_id,c.campaign_id,c.memo from public.marketing_costs c,scoped s
     where c.organization_id=org and c.client_id=client and c.incurred_on between period_from and period_to)
   select * from (select id,kind,occurred_at,currency_code,amount::text,source,external_reference,original_transaction_id,lead_id,campaign_id,memo from tx
     union all select id,kind,occurred_at,currency_code,amount::text,source,external_reference,null, null,campaign_id,memo from costs) as ledger_rows

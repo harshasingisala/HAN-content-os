@@ -4,13 +4,13 @@ import { test } from 'node:test'
 import { expectData,localEnvironment,provisionFixture } from '../../scripts/local-fixtures.mjs'
 
 test('AI analysis persists only client-scoped analytics evidence references',async()=>{
-  assert.equal(process.env.HAN_TEST_STACK,'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env),owner=env.browser(),outsider=env.browser()
     expectData(await owner.auth.signInWithPassword({email:fixture.owner.email,password:fixture.owner.password}))
     expectData(await outsider.auth.signInWithPassword({email:fixture.outsider.email,password:fixture.outsider.password}))
-    const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'AI evidence fixture'}).select('id').single()).id
+    const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'AI evidence fixture',timezone:'Asia/Kolkata'}).select('id').single()).id
     const today=new Date().toISOString().slice(0,10),snapshot=expectData(await owner.rpc('record_manual_analytics_snapshot',{org:fixture.org,client,
       snapshot:randomUUID(),idempotency:randomUUID(),period_from:today,period_to:today,metric:'impressions',amount:120,paid:'organic',dimension:'client'}))
     const observation=expectData(await owner.from('analytics_observations').select('id').eq('snapshot_id',snapshot).single()).id

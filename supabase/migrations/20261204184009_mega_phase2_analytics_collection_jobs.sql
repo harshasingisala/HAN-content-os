@@ -19,9 +19,12 @@ declare destination public.social_accounts;
 declare connection public.integration_connections;
 declare result uuid;
 declare span integer;
+declare client_timezone text;
 begin
   if not han_private.can_access(org,client) then raise exception 'Client access required' using errcode = '42501'; end if;
-  if period_from is null or period_to is null or period_from > period_to or period_to > current_date then
+  select c.timezone into client_timezone from public.clients c where c.id=client and c.organization_id=org;
+  if period_from is null or period_to is null or period_from > period_to
+    or period_to > (pg_catalog.clock_timestamp() at time zone client_timezone)::date then
     raise exception 'Choose a completed analytics date range' using errcode = '22023'; end if;
   select * into destination from public.social_accounts a where a.id = account and a.organization_id = org
     and a.client_id = client for update;

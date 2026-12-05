@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { localEnvironment, provisionFixture, provisionUser, samplePng } from '../../scripts/local-fixtures.mjs'
 
 test('administrator plans, uploads, assigns, reviews and revises persisted content', async ({ page }) => {
+  test.setTimeout(180_000)
   const env = localEnvironment()
   let fixture
   try { fixture = await provisionFixture(env) } finally { await env.sql.end() }
@@ -37,7 +38,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await page.getByLabel('Media file').setInputFiles({ name: 'browser.png', mimeType: 'image/png', buffer: samplePng })
   await page.getByRole('button', { name: 'Upload asset' }).click()
   await expect(page.getByRole('button', { name: 'Download' })).toBeVisible()
-  if (process.env.HAN_TEST_STACK === 'mega_phase2') {
+  if (['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK)) {
     const video = Buffer.alloc(21 * 1024 * 1024)
     Buffer.from([0, 0, 0, 20, 102, 116, 121, 112, 105, 115, 111, 109]).copy(video)
     const chunkUploaded = page.waitForResponse(response =>
@@ -69,7 +70,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await progress()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page.getByText('Revision 2 · Approved', { exact: true })).toBeVisible()
-  if (process.env.HAN_TEST_STACK === 'mega_phase2') {
+  if (['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK)) {
     await openPage('Publishing')
     await expect(page.getByRole('heading', { name: 'Automatic delivery attempts' })).toBeVisible()
     await expect(page.getByText('No automatic publishing jobs have been created.')).toBeVisible()
@@ -95,7 +96,10 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await expect(page.getByText('1,234 count', { exact: true })).toBeVisible()
     await openPage('CRM')
     await page.getByLabel('Name', { exact: true }).fill('Browser CRM lead')
-    await page.getByLabel('Campaign', { exact: true }).first().selectOption({ label: 'Browser campaign' })
+    await page.locator('select[name="campaign"]').selectOption({ label: 'Browser campaign' })
+    await page.getByRole('button', { name: 'Save lead' }).click()
+    await expect(page.getByRole('alert')).toContainText('Enter an email address or phone number for this lead.')
+    await page.getByLabel('Email', { exact: true }).fill('browser-lead@example.test')
     await page.getByRole('button', { name: 'Save lead' }).click()
     await expect(page.getByRole('button', { name: 'Browser CRM lead', exact: true })).toBeVisible()
     await page.getByLabel('Assignee for Browser CRM lead').selectOption({ value: fixture.owner.id })
@@ -107,7 +111,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await page.getByRole('button', { name: 'Save transaction' }).click()
     await expect(page.getByText('Transaction recorded in the client ledger.')).toBeVisible()
     await page.getByLabel('Amount').nth(1).fill('20.000000')
-    await page.getByLabel('Campaign').nth(1).selectOption({ label: 'Browser campaign' })
+    await page.locator('select[name="campaign_id"]').nth(2).selectOption({ label: 'Browser campaign' })
     await page.getByRole('button', { name: 'Save cost' }).click()
     await expect(page.getByText('Marketing cost recorded.')).toBeVisible()
     await page.getByRole('button', { name: 'Calculate attribution snapshot' }).click()
@@ -119,24 +123,31 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await openPage('Reports')
     await page.getByRole('button', { name: 'Generate report' }).click()
     await expect(page.getByRole('heading', { name: 'Lead conversion' })).toBeVisible()
-    await expect(page.getByText('Browser campaign', { exact: true })).toBeVisible()
+    await expect(page.getByText('Browser campaign', { exact: true }).first()).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Campaign return on marketing cost' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Content attribution' })).toBeVisible()
     await expect(page.getByText('400.00%', { exact: true })).toBeVisible()
   }
   await openPage('Calendar')
+  const firstDay = page.locator(`button.calendar-day:has(time[datetime="${year}-${number}-01"])`)
+  await firstDay.click()
   const entry = page.getByRole('button', { name: /Launch creative v2/ })
   await expect(entry).toBeVisible()
-  await expect(entry.locator('..').locator('time')).toHaveAttribute('datetime', year + '-' + number + '-01')
+  const calendarInstant = await entry.locator('time').getAttribute('datetime')
+  expect(calendarInstant).toBeTruthy()
+  expect(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(calendarInstant))).toBe(year + '-' + number + '-01')
   await page.reload()
-  await page.getByRole('button', { name: 'Launch creative v2', exact: true }).click()
+  await openPage('Calendar')
+  await page.locator(`button.calendar-day:has(time[datetime="${year}-${number}-01"])`).click()
+  await page.getByRole('button', { name: /Launch creative v2/ }).click()
   await expect(page.getByText('Design first draft', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Download' }).first()).toBeVisible()
   await page.getByLabel('Brief').fill('Amend approved text')
   await page.getByRole('button', { name: 'Save content changes' }).click()
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await openPage('Calendar')
-  await expect(page.getByText('No approved content this month.')).toBeVisible()
+  await expect(page.getByText('No content or publications are scheduled for this day.')).toBeVisible()
   await openPage('Activity')
   await expect(page.getByText('content · approved · revision 2', { exact: true })).toBeVisible()
 })
@@ -154,4 +165,33 @@ test('a valid Auth user without a membership cannot access the workspace on mobi
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+})
+
+test('tablet navigation, empty workspaces and theme preference remain usable', async ({ page }) => {
+  const env = localEnvironment()
+  let actor
+  try { actor = await provisionFixture(env) } finally { await env.sql.end() }
+  const browserErrors = []
+  page.on('pageerror', error => browserErrors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') browserErrors.push(message.text()) })
+  await page.setViewportSize({ width: 768, height: 1024 })
+  await page.goto('/')
+  await page.getByLabel('Email address').fill(actor.owner.email)
+  await page.getByLabel('Password').fill(actor.owner.password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Command Center' })).toBeVisible()
+  const quickNav = page.getByRole('navigation', { name: 'Quick navigation' })
+  await expect(quickNav).toBeVisible()
+  await expect(page.locator('.sidebar')).toBeHidden()
+  await quickNav.getByRole('button', { name: 'More' }).click()
+  const more = page.getByRole('dialog', { name: 'More sections' })
+  await more.getByRole('button', { name: 'Workspaces' }).click()
+  await expect(page.getByText('No workspaces available.')).toBeVisible()
+  await page.getByRole('button', { name: 'Switch to dark mode' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }))
+  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width)
+  expect(browserErrors).toEqual([])
 })

@@ -4,13 +4,13 @@ import { test } from 'node:test'
 import { expectData,localEnvironment,provisionFixture } from '../../scripts/local-fixtures.mjs'
 
 test('signed website intake creates scoped leads and touchpoints with replay protection and revocation',async()=>{
-  assert.equal(process.env.HAN_TEST_STACK,'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env),owner=env.browser(),publicClient=env.browser(),outsider=env.browser()
     expectData(await owner.auth.signInWithPassword({email:fixture.owner.email,password:fixture.owner.password}))
     expectData(await outsider.auth.signInWithPassword({email:fixture.outsider.email,password:fixture.outsider.password}))
-    const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'Signed intake fixture'}).select('id').single()).id
+    const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'Signed intake fixture',timezone:'Asia/Kolkata'}).select('id').single()).id
     const campaign=expectData(await owner.from('campaigns').insert({organization_id:fixture.org,client_id:client,name:'Website intake'}).select('id').single()).id
     const secret=randomBytes(32),secretHash=createHash('sha256').update(secret).digest('hex'),keyId=randomUUID()
     expectData(await owner.rpc('create_crm_intake_key',{org:fixture.org,client,key_id:keyId,secret_hash:secretHash,key_label:'Contract website key',campaign}))

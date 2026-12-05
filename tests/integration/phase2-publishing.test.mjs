@@ -9,7 +9,7 @@ import { runNextJob } from '../../server/worker.ts'
 import { provisionPhase2Worker } from '../../scripts/phase2-worker-login.mjs'
 
 test('manual publishing keeps destination approvals and historical evidence scoped to exact versions', async () => {
-  assert.equal(process.env.HAN_TEST_STACK, 'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env = localEnvironment()
   let worker
   try {
@@ -104,7 +104,7 @@ test('manual publishing keeps destination approvals and historical evidence scop
     }
     const confirmedPublication = await queue(confirmedVariant)
     const uncertainPublication = await queue(uncertainVariant)
-    const observationDate=new Date(Date.now()-86400000).toISOString().slice(0,10)
+    let observationDate = (await env.sql`select (clock_timestamp() at time zone 'Asia/Kolkata')::date::text as date`)[0].date
     assert.ok((await owner.rpc('record_manual_publication_analytics',{org,client,snapshot:randomUUID(),idempotency:randomUUID(),
       period_from:observationDate,period_to:observationDate,metric:'impressions',amount:20,paid:'organic',publication:uncertainPublication})).error)
     const queuedHistory = expectData(await owner.rpc('publication_delivery_history', { org, client }))
@@ -157,8 +157,10 @@ test('manual publishing keeps destination approvals and historical evidence scop
     assert.equal(uncertainAttempt.job_status, 'blocked')
     assert.equal(uncertainAttempt.publication_status, 'reconcile_required')
     assert.equal(uncertainAttempt.result_code, 'publication_uncertain')
+    observationDate = (await env.sql`select (published_at at time zone 'Asia/Kolkata')::date::text as date
+      from public.publications where id=${confirmedPublication}`)[0].date
     const analyticsKey=randomUUID(),analyticsSnapshot=randomUUID(),publicationMeasurement={org,client,snapshot:analyticsSnapshot,idempotency:analyticsKey,
-      period_from:observationDate,period_to:observationDate,metric:'impressions',amount:28,paid:'organic',publication:confirmedPublication}
+      period_from:observationDate,period_to:observationDate,metric:'impressions',amount:28,currency:null,paid:'organic',publication:confirmedPublication}
     assert.equal(expectData(await owner.rpc('record_manual_publication_analytics',publicationMeasurement)),analyticsSnapshot)
     assert.equal(expectData(await owner.rpc('record_manual_publication_analytics',publicationMeasurement)),analyticsSnapshot)
     const publicationMetrics=expectData(await owner.rpc('analytics_aggregate',{org,client,period_from:observationDate,period_to:observationDate,

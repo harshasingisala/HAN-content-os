@@ -6,7 +6,7 @@ import { expectData, localEnvironment, provisionFixture } from '../../scripts/lo
 function done(result) { assert.equal(result.error,null,result.error?.message) }
 
 test('exact-decimal ledger, refund caps, atomic import and versioned attribution stay tenant-scoped', async () => {
-  assert.equal(process.env.HAN_TEST_STACK,'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env)
@@ -56,9 +56,10 @@ test('exact-decimal ledger, refund caps, atomic import and versioned attribution
     assert.deepEqual(expectData(await owner.from('sales_transactions').select('id').eq('external_reference','rollback-sale')),[])
     const run=randomUUID(),from=new Date(Date.now()-86400000).toISOString().slice(0,10),to=new Date(Date.now()+86400000).toISOString().slice(0,10)
     expectData(await owner.rpc('run_revenue_attribution',{...scope,run,model:'linear',period_from:from,period_to:to,focus_campaign:null}))
-    const allocations=expectData(await owner.from('attribution_allocations').select('allocated_revenue').eq('attribution_run_id',run)
-      .eq('transaction_id',sale))
-    assert.equal(allocations.reduce((sum,row)=>sum+BigInt(String(row.allocated_revenue).replace('.','').padEnd(6,'0')),0n),80000001n)
+    const allocations=await env.sql`select allocated_revenue::text from public.attribution_allocations
+      where attribution_run_id=${run} and transaction_id=${sale}`
+    const toMicros=value=>{const [whole,fraction='']=value.split('.');return BigInt(whole)*1000000n+BigInt(fraction.padEnd(6,'0'))}
+    assert.equal(allocations.reduce((sum,row)=>sum+toMicros(row.allocated_revenue),0n),80000001n)
     const report=expectData(await owner.rpc('finance_period_summary',{...scope,period_from:from,period_to:to}))
     const inr=report.find(row=>row.currency_code==='INR')
     assert.equal(inr.net_sales,'80.000002')

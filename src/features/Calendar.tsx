@@ -79,7 +79,7 @@ export function Calendar({ db, client, onOpen, onCreate, onNavigate }: { db: Db;
   function chooseDay(date:string){setSelectedDay(date);setMonth(date.slice(0,7))}
   function eventCard(entry:Entry){return <button className={`calendar-event status-${entry.status.replaceAll('_','-')}`} key={entry.id} onClick={()=>onOpen(entry.content)}>
     <span className="event-type">{entry.source==='publication'?'Publication':'Content'}</span><strong>{entry.content.title}</strong>
-    <small className="event-platform">{entry.platform&&<><span aria-hidden="true">{platformMarks[entry.platform]}</span> {entry.account??platformNames[entry.platform]} · </>}{formatLocal(entry.at,client.timezone)}</small>
+    <small className="event-platform">{entry.platform&&<><span aria-hidden="true">{platformMarks[entry.platform]}</span> {entry.account??platformNames[entry.platform]} · </>}<time dateTime={entry.at}>{formatLocal(entry.at,client.timezone)}</time></small>
     <span className="event-status">{statusNames[entry.status]??entry.status.replaceAll('_',' ')}</span>
   </button>}
   return <section className="calendar-page">

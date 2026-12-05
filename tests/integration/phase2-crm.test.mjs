@@ -6,7 +6,7 @@ import { expectData, localEnvironment, provisionFixture } from '../../scripts/lo
 function done(result) { assert.equal(result.error, null, result.error?.message) }
 
 test('CRM lead, pipeline, history and activity flows are persisted and tenant-scoped', async () => {
-  assert.equal(process.env.HAN_TEST_STACK, 'mega_phase2')
+  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
   const env = localEnvironment()
   try {
     const fixture = await provisionFixture(env)
@@ -27,7 +27,7 @@ test('CRM lead, pipeline, history and activity flows are persisted and tenant-sc
     const directory=expectData(await scoped.rpc('crm_assignment_directory',scope))
     assert.ok(directory.some(row=>row.user_id===fixture.scoped.id))
     assert.ok(directory.some(row=>row.user_id===fixture.owner.id))
-    assert.ok((await outsider.rpc('crm_assignment_directory',scope)).error)
+    assert.deepEqual(expectData(await outsider.rpc('crm_assignment_directory',scope)),[])
     done(await scoped.rpc('crm_assign_lead',{...scope,lead,assigned:fixture.scoped.id}))
     assert.equal(expectData(await owner.from('leads').select('assigned_to').eq('id',lead).single()).assigned_to,fixture.scoped.id)
     let assignments=expectData(await owner.from('lead_assignment_history').select('from_user_id,to_user_id,actor_id').eq('lead_id',lead))

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-05 · Mega Phase 2 release candidate audit
+
+- Applied all 45 tracked migrations in order to isolated local Supabase project `han_content_phase2_audit_ec7a103` (loopback ports 55441/55442); no hosted database or existing local stack was changed.
+- Fixed SQL failures found during disposable application: finance expression/row handling, automation composite FK, signed-intake variable/row handling, CRM assignee query ordering, report JSON syntax, attribution constraint reference, RPC execution boundaries, analytics rollups, campaign link validation and client-local analytics date validation.
+- Full isolated database/Auth contracts pass 16/16; unit tests pass 46/46; Chromium tests pass 3/3. Lint, typecheck, production build and Postgres/Supabase advisors pass. Schema lint has an unused-variable warning; main JS bundle remains above the 500 kB warning threshold.
+- Corrected a publishing test fixture that selected publication date before worker confirmation, and aligned the calendar empty-state E2E assertion with the actual selected-day empty state.
+- Added [Mega Phase 2 release audit](../MEGA_PHASE_2_RELEASE_AUDIT.md) and reconciled [pending verification](PENDING_VERIFICATION.md). No Phase 2 backup or restore is claimed; hosted recovery, migrations and live provider verification remain release blockers.
+
 ## 2026-12-05 · CRM to revenue reporting
 
 - Report snapshots now include client-local lead cohorts and conversion rates by campaign, and campaign ROI by currency using the selected attribution run, campaign-tagged client sales and campaign-tagged costs. Saved snapshots retain calculation version 2; existing snapshots remain readable.

@@ -1,36 +1,25 @@
 # Pending verification
 
-Updated 2026-12-05. This checklist separates isolated database verification from external authorization. No hosted migrations or provider requests were made for the CRM-to-revenue and content-attribution increments.
+Updated 2026-12-05 after the Mega Phase 2 release-candidate audit. This file distinguishes isolated verification from hosted deployment and provider authorization. No hosted database schema, records or assets were modified during the audit.
 
-## Migrations awaiting isolated database verification
+## Database verification status
 
-The latest explicitly recorded isolated migration verification is `20261204190333_mega_phase2_analytics_client_rollup.sql`. Subsequent migrations remain unapplied/unverified and must first be checked in a disposable database, then tested through PostgREST/RLS and representative upgrade paths:
+- **Isolated migration chain:** no migrations remain awaiting first-pass isolated verification. All 45 tracked migrations were applied in timestamp order to disposable project `han_content_phase2_audit_ec7a103` (API 55441, DB 55442, loopback only). The local migration ledger contains 45 entries. No `db reset` was used.
+- **Isolated database contracts:** 16/16 passed, including administrator/MFA and tenant boundaries, Storage privacy, revisions/approvals, durable publishing attempts, analytics linkage, CRM assignments/intake, finance/attribution, AI guideline/draft persistence, outbox and reports.
+- **Hosted database:** the 45-migration chain is still unapplied and unverified on the hosted project. Hosted grants, RLS policies, Auth/MFA and Storage behavior are therefore unknown. Do not treat the isolated results as hosted verification.
+- **Upgrade path:** clean application to a disposable local schema passed. A populated Phase 1-to-Phase 2 upgrade was not run in this audit.
+- **Recovery:** no Phase 2 backup/restore was performed and no Phase 2 backup is claimed. The earlier synthetic Phase 1 local recovery rehearsal is documented in [RECOVERY_TEST_LOCAL.md](RECOVERY_TEST_LOCAL.md), with explicit limits. A hosted backup/export and independent successful restore are required before production changes.
+- **WSL/Docker:** WSL initially returned `Wsl/E_ACCESSDENIED` in the restricted context. Elevated diagnostics reached Ubuntu/Docker and verified the isolated project identity/loopback ports. Normal-sandbox WSL access remains unreliable; no existing stack or volume was reset/deleted.
 
-- `20261204191203_mega_phase2_analytics_client_local_date.sql`
-- `20261204191713_mega_phase2_crm.sql`
-- `20261204193933_mega_phase2_finance_attribution.sql`
-- `20261205110000_mega_phase2_ai_review.sql`
-- `20261205111500_mega_phase2_reporting.sql`
-- `20261205113000_mega_phase2_webhook_automation.sql`
-- `20261205120000_mega_phase2_signed_crm_intake.sql`
-- `20261205121500_mega_phase2_ai_evidence.sql`
-- `20261205123000_mega_phase2_campaign_tracking.sql`
-- `20261205130000_mega_phase2_crm_duplicate_review.sql`
-- `20261205140000_mega_phase2_crm_import_duplicate_association.sql`
-- `20261205150000_mega_phase2_ai_brand_guidelines.sql`
-- `20261205160000_mega_phase2_publication_delivery_history.sql`
-- `20261205170000_mega_phase2_publication_analytics.sql`
-- `20261205180000_mega_phase2_crm_assignments.sql`
-- `20261205190000_mega_phase2_revenue_intelligence_reports.sql`
-- `20261205200000_mega_phase2_content_attribution.sql`
+See the detailed [Mega Phase 2 release audit](../MEGA_PHASE_2_RELEASE_AUDIT.md) for migration inventory, dependency order, findings, test evidence and blockers.
 
-Current blocker: WSL returns `Wsl/E_ACCESSDENIED`, so the isolated Supabase database runtime is unavailable. Do not apply this migration chain to the hosted Supabase project as a substitute.
+## External authorization and deployment
 
-## External credentials and live approvals
+- **AI providers:** set server-side OpenAI, Gemini and/or Anthropic credentials and models, and paired exact rates when cost estimation is required. Run model access checks, then verify a reviewed live generation. Provider contracts do not count as live verification.
+- **Social publishing and analytics:** Meta app review/account permissions; LinkedIn developer approval/company page; Google project/OAuth/quota and an authorized YouTube channel. Verify each real provider operation separately.
+- **Google Drive:** OAuth client configuration, user consent, real file selection and metadata/download verification.
+- **Automation:** deployed n8n HTTPS endpoint, exact hostname allowlist, signing-key configuration, challenge and live delivery verification.
+- **Website/POS/WhatsApp:** production HTTPS origin and authorized source records. Manual and CSV lead/financial workflows do not depend on these sources.
+- **Production deployment:** recoverable backup and independent restore; reviewed populated upgrade rehearsal; approved release window; secure API/worker secrets; trusted administrator identity, membership, client access and MFA enforcement; same-origin `/api` routing; production tracking redirect/SPA fallback; hosted RLS/grants/Storage validation.
 
-- **AI providers:** provision server-side OpenAI, Gemini and/or Anthropic keys, choose the model in the server environment, and configure paired exact input/output rates if cost estimates are required. Then run the explicit model-access check and separately verify a reviewed live generation. No key is needed to run credential-independent tests.
-- **Social publishing and analytics:** Meta app/account permissions, LinkedIn developer approval/company page, and Google project/OAuth/quota plus an authorized YouTube channel. Mocked contract results are not live verification.
-- **Google Drive:** OAuth client, user authorization and live metadata/file-selection verification.
-- **Automation:** deployed n8n HTTPS endpoint, exact hostname allowlist, signing-key configuration and signed challenge/response.
-- **Production deployment:** verifiable hosted recovery/export checkpoint, reviewed migrations exercised in an isolated disposable target, secure server secrets, and production routing for same-origin `/api` to the trusted API. Hosted database writes remain held.
-- **Website/POS/WhatsApp:** production HTTPS origin and authorized source data; manual and CSV paths remain available independently.
+Until these steps complete, providers must remain marked awaiting authorization/configuration and no live data or performance should be implied.

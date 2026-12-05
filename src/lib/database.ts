@@ -50,6 +50,8 @@ export type LeadDuplicateReview = Scope & { id: string; candidate_lead_id: strin
   decision: 'same_person'|'distinct_people'; note: string; reviewed_by: string; reviewed_at: string }
 export type LeadActivity = { id: string; organization_id: string; client_id: string; lead_id: string; actor_id: string;
   kind: 'note' | 'call' | 'email' | 'meeting' | 'follow_up'; body: string; due_at: string | null; completed_at: string | null; created_at: string }
+export type LeadAssignmentHistory = Scope & { id:string;lead_id:string;from_user_id:string|null;to_user_id:string|null;actor_id:string;created_at:string }
+export type LeadAssignee = { user_id:string;display_label:string;role:'owner'|'admin' }
 export type FinanceSummary = { currency_code: string; gross_sales: string; refunds: string; adjustments: string; net_sales: string;
   marketing_cost: string; attributed_revenue: string | null; unattributed_revenue: string | null; attribution_run_id: string | null; attribution_model: string | null }
 export type FinanceLedgerEntry = { entry_id: string; entry_type: string; occurred_at: string; currency_code: string; amount: string;
@@ -110,6 +112,7 @@ export type Database = { public: {
     lead_stage_history: Table<Scope & { id: string; lead_id: string; from_stage_id: string | null; to_stage_id: string;
       actor_id: string; note: string; created_at: string }>
     lead_activities: Table<LeadActivity>
+    lead_assignment_history: Table<LeadAssignmentHistory>
     integration_connections: Table<IntegrationConnection>
     ai_generations: Table<AiGeneration>
     client_brand_guideline_versions: Table<AiBrandGuidelineVersion>
@@ -157,6 +160,8 @@ export type Database = { public: {
       utm_source?: string | null; utm_medium?: string | null; utm_campaign?: string | null; utm_term?: string | null; utm_content?: string | null };
       Returns: string }
     crm_move_lead: { Args: { org: string; client: string; lead: string; next_stage: string; note?: string }; Returns: undefined }
+    crm_assignment_directory: { Args: { org:string;client:string }; Returns:LeadAssignee[] }
+    crm_assign_lead: { Args: { org:string;client:string;lead:string;assigned:string|null }; Returns:undefined }
     crm_record_activity: { Args: { org: string; client: string; lead: string; activity_kind: string; body: string; due?: string | null };
       Returns: string }
     crm_add_stage: { Args: { org: string; client: string; stage_label: string }; Returns: string }

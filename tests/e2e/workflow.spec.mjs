@@ -93,6 +93,12 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await page.getByRole('button', { name: 'Save manual measurement' }).click()
     await expect(page.getByText('Manual measurement saved.')).toBeVisible()
     await expect(page.getByText('1,234 count', { exact: true })).toBeVisible()
+    await openPage('CRM')
+    await page.getByLabel('Name', { exact: true }).fill('Browser CRM lead')
+    await page.getByRole('button', { name: 'Save lead' }).click()
+    await expect(page.getByRole('button', { name: 'Browser CRM lead', exact: true })).toBeVisible()
+    await page.getByLabel('Assignee for Browser CRM lead').selectOption({ value: fixture.owner.id })
+    await expect(page.getByText('Assignment changed', { exact: true })).toBeVisible()
   }
   await openPage('Calendar')
   const entry = page.getByRole('button', { name: /Launch creative v2/ })

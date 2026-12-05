@@ -4,7 +4,7 @@ import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, done, type Db } from '../lib/api'
 import { matchingLeadContact, parseLeadCsv, type LeadImportRow } from '../lib/crm'
 import { createCrmIntakeSecret } from '../lib/crm-intake'
-import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity, LeadDuplicateReview } from '../lib/database'
+import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity, LeadAssignee, LeadAssignmentHistory, LeadDuplicateReview } from '../lib/database'
 import { qrSvg } from '../lib/qr'
 
 export function CRM({ db, client }: { db: Db; client: Client }) {
@@ -16,6 +16,7 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
     .eq('organization_id', scope.org).eq('client_id', client.id).order('updated_at', { ascending: false }).limit(500)) as Lead[] })
   const campaigns = useQuery({ queryKey: ['crm-campaigns', client.id], queryFn: async () => data(await db.from('campaigns')
     .select('id,name').eq('organization_id', scope.org).eq('client_id', client.id).order('name').limit(200)) as Pick<Campaign,'id'|'name'>[] })
+  const assignees=useQuery({queryKey:['crm-assignees',client.organization_id,client.id],queryFn:async()=>data(await db.rpc('crm_assignment_directory',scope)) as LeadAssignee[]})
   const intakeKeys=useQuery({queryKey:['crm-intake-keys',client.id],queryFn:async()=>data(await db.from('crm_intake_keys')
     .select('*').eq('organization_id',scope.org).eq('client_id',client.id).order('created_at',{ascending:false}).limit(50)) as CrmIntakeKey[]})
   const trackingLinks=useQuery({queryKey:['crm-tracking-links',client.id],queryFn:async()=>{
@@ -28,6 +29,7 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
   }})
   const duplicateReviews=useQuery({queryKey:['crm-duplicate-reviews',client.id],queryFn:async()=>data(await db.from('lead_duplicate_reviews')
     .select('*').eq('organization_id',scope.org).eq('client_id',client.id).order('reviewed_at',{ascending:false}).limit(500)) as LeadDuplicateReview[]})
+  const assigneeLabel=(id:string|null)=>id?(assignees.data?.find(row=>row.user_id===id)?.display_label??`Inactive member ${id.slice(0,8)}`):'Unassigned'
   const [selected, setSelected] = useState('')
   const [failure, setFailure] = useState<unknown>(null)
   const [importRows, setImportRows] = useState<LeadImportRow[]>([])
@@ -44,13 +46,15 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
     }).map(row => row.row))
   }, [importRows, leads.data])
   const detail = useQuery({ queryKey: ['crm-lead-detail', client.id, selected], enabled: Boolean(selected), queryFn: async () => {
-    const [activities, history] = await Promise.all([
+    const [activities, history, assignments] = await Promise.all([
       db.from('lead_activities').select('*').eq('organization_id', scope.org).eq('client_id', client.id).eq('lead_id', selected)
         .order('created_at', { ascending: false }).limit(100),
       db.from('lead_stage_history').select('id,from_stage_id,to_stage_id,note,created_at').eq('organization_id', scope.org)
         .eq('client_id', client.id).eq('lead_id', selected).order('created_at', { ascending: false }).limit(100),
+      db.from('lead_assignment_history').select('*').eq('organization_id',scope.org).eq('client_id',client.id).eq('lead_id',selected)
+        .order('created_at',{ascending:false}).limit(100),
     ])
-    return { activities: data(activities) as LeadActivity[], history: data(history) }
+    return { activities: data(activities) as LeadActivity[], history: data(history), assignments:data(assignments) as LeadAssignmentHistory[] }
   } })
   async function addLead(values: FormData) {
     const response = await db.rpc('crm_create_lead', { ...scope, lead_name: value(values, 'name').trim(),
@@ -68,6 +72,14 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
     try { done(await db.rpc('crm_move_lead', { ...scope, lead: lead.id, next_stage: next, note: '' })) }
     catch (error) { setFailure(error) }
     finally { await cache.invalidateQueries({ queryKey: ['crm-leads', client.id] }); await cache.invalidateQueries({ queryKey: ['crm-lead-detail', client.id, lead.id] }) }
+  }
+  async function assign(lead:Lead, assignee:string) {
+    setFailure(null)
+    try {
+      done(await db.rpc('crm_assign_lead',{...scope,lead:lead.id,assigned:assignee||null}))
+      await cache.invalidateQueries({queryKey:['crm-leads',client.id]})
+      await cache.invalidateQueries({queryKey:['crm-lead-detail',client.id,lead.id]})
+    } catch(error) { setFailure(error) }
   }
   async function importSelected() {
     setImporting(true); setFailure(null)
@@ -208,15 +220,22 @@ await fetch(process.env.SUPABASE_URL + '/rest/v1/rpc/ingest_signed_crm_lead', {m
     <Panel title="Configure pipeline"><p>Stages apply only to this workspace. Renaming or ordering existing stages is reserved to preserve lead history; new stages are appended.</p>
       <ActionForm label="Add stage" onSave={async form => done(await db.rpc('crm_add_stage', { ...scope, stage_label: value(form, 'stage_label').trim() }))}
         success="Pipeline stage added."><label>Stage name<input name="stage_label" required maxLength={60} /></label></ActionForm></Panel>
-    <Panel title="Lead pipeline">{leads.data?.length ? <div className="table-wrap"><table><thead><tr><th>Lead</th><th>Source</th><th>Campaign</th><th>Stage</th><th>Updated</th></tr></thead>
+    <Panel title="Lead pipeline"><Notice error={assignees.error}/>{assignees.isPending&&<p role="status">Loading workspace assignees…</p>}{leads.data?.length ? <div className="table-wrap"><table><thead><tr><th>Lead</th><th>Source</th><th>Campaign</th><th>Stage</th><th>Assignee</th><th>Updated</th></tr></thead>
       <tbody>{leads.data.map(lead => <tr key={lead.id}><td><button className="text-button" onClick={() => setSelected(lead.id)}>{lead.full_name}</button>
         <small>{lead.email ?? lead.phone}{lead.company ? ` · ${lead.company}` : ''}</small></td><td>{lead.source}</td>
         <td>{campaigns.data?.find(campaign => campaign.id === lead.campaign_id)?.name ?? '—'}<small>{lead.utm_campaign ? `utm_campaign=${lead.utm_campaign}` : ''}</small></td>
         <td><select aria-label={`Stage for ${lead.full_name}`} value={lead.stage_id} onChange={event => void move(lead,event.target.value)}>
-          {stages.data?.map(stage => <option key={stage.id} value={stage.id}>{stage.label}</option>)}</select></td><td>{new Date(lead.updated_at).toLocaleString()}</td></tr>)}</tbody></table></div>
+          {stages.data?.map(stage => <option key={stage.id} value={stage.id}>{stage.label}</option>)}</select></td>
+        <td><select aria-label={`Assignee for ${lead.full_name}`} value={lead.assigned_to??''} disabled={assignees.isPending||assignees.isError}
+          onChange={event=>void assign(lead,event.target.value)}><option value="">Unassigned</option>
+          {lead.assigned_to&&!assignees.data?.some(row=>row.user_id===lead.assigned_to)&&<option value={lead.assigned_to}>{assigneeLabel(lead.assigned_to)}</option>}
+          {assignees.data?.map(member=><option key={member.user_id} value={member.user_id}>{member.display_label} · {member.role}</option>)}</select></td>
+        <td>{new Date(lead.updated_at).toLocaleString()}</td></tr>)}</tbody></table></div>
       : <Empty>No leads are recorded in this workspace. Add one manually or import a reviewed CSV.</Empty>}</Panel>
     <Notice error={failure} />
     {selected && <div className="columns"><Panel title="Lead history"><button type="button" onClick={() => setSelected('')}>Close lead detail</button>
+      {detail.data?.assignments.map(row=><p key={row.id}><strong>Assignment changed</strong> · {assigneeLabel(row.from_user_id)} → {assigneeLabel(row.to_user_id)}
+        <small>{new Date(row.created_at).toLocaleString()}</small></p>)}
       {detail.data?.history.map(row => <p key={row.id}><strong>{stages.data?.find(stage => stage.id === row.to_stage_id)?.label ?? 'Stage updated'}</strong> {row.note}<small>{new Date(row.created_at).toLocaleString()}</small></p>)}
       {detail.data?.activities.map(row => <p key={row.id}><strong>{row.kind}</strong> · {row.body}<small>{row.due_at ? `Due ${new Date(row.due_at).toLocaleString()} · ` : ''}{row.completed_at ? `Completed ${new Date(row.completed_at).toLocaleString()} · ` : ''}{new Date(row.created_at).toLocaleString()}</small>
         {row.kind === 'follow_up' && !row.completed_at && <button type="button" onClick={async () => {

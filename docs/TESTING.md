@@ -48,6 +48,10 @@ The publishing integration contract now verifies scoped history for queued jobs,
 
 The integration contract records a manual metric only against a provider-confirmed publication, verifies retry idempotency and publication-scoped aggregation, rejects an uncertain publication and denies cross-tenant recording. The browser workflow uses its manually confirmed post as the selected analytics dimension. These database/browser contracts require the disposable local Supabase runtime; the migration has not been applied to any database.
 
+## CRM lead assignments
+
+The integration contract checks the client-access directory, owner/admin assignability, append-only assignment and unassignment history, idempotent same-assignee updates, invalid/inactive target rejection and cross-tenant denial. The browser workflow assigns a created lead and checks that its history appears. These persistence checks require the unavailable isolated database runtime; no hosted database changes were made.
+
 ## Analytics verification
 
 Earlier on 2026-12-05, the analytics migration chain through `20261204190333` applied to the isolated Phase 2 stack, and eight serialized integration tests plus the persisted-measurement Chromium workflow passed. A follow-up client-timezone migration (`20261204191203`) was added after the UTC/local-date boundary was reproduced. In this session, lint, typecheck, build, and all 17 unit tests pass, including the timezone-boundary unit case. The migration and database-backed integration/browser checks are currently blocked: even `wsl --list --verbose` returns `Wsl/E_ACCESSDENIED`, so the guarded stack script refuses to query or modify Docker. The new migration has not been applied. The eight prior integration passes do not verify this new migration. Provider HTTP tests use mocked responses only; live credentials and collection were not tested.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Audited CRM lead assignment
+
+- Added a client-scoped directory of active owners and administrators with access to the selected workspace, and working lead assignment/unassignment controls.
+- Assignment changes are transactionally stored in append-only history, activity audit and the outbox. The server rechecks client membership and rejects inaccessible or inactive assignees; repeated assignments are idempotent.
+- Migration `20261205180000_mega_phase2_crm_assignments.sql` and database/browser contracts remain pending isolated database verification.
+
 ## 2026-12-05 · Publication-linked analytics
 
 - Manual analytics can now attach an immutable measurement to one confirmed publication destination, and analytics aggregation can scope to that exact publication ID. Account-wide provider metrics remain account-scoped.

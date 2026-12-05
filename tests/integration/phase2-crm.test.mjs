@@ -24,6 +24,23 @@ test('CRM lead, pipeline, history and activity flows are persisted and tenant-sc
     const lead = expectData(await scoped.rpc('crm_create_lead', { ...scope, lead_name: 'Asha Rao', lead_email: 'ASHA@example.test',
       lead_phone: null, lead_company: 'Studio', lead_source: 'qr', lead_notes: 'Interest noted', campaign,
       utm_source: 'offline', utm_medium: 'qr', utm_campaign: 'launch', utm_term: null, utm_content: 'poster' }))
+    const directory=expectData(await scoped.rpc('crm_assignment_directory',scope))
+    assert.ok(directory.some(row=>row.user_id===fixture.scoped.id))
+    assert.ok(directory.some(row=>row.user_id===fixture.owner.id))
+    assert.ok((await outsider.rpc('crm_assignment_directory',scope)).error)
+    done(await scoped.rpc('crm_assign_lead',{...scope,lead,assigned:fixture.scoped.id}))
+    assert.equal(expectData(await owner.from('leads').select('assigned_to').eq('id',lead).single()).assigned_to,fixture.scoped.id)
+    let assignments=expectData(await owner.from('lead_assignment_history').select('from_user_id,to_user_id,actor_id').eq('lead_id',lead))
+    assert.deepEqual(assignments,[{from_user_id:null,to_user_id:fixture.scoped.id,actor_id:fixture.scoped.id}])
+    assert.ok((await scoped.rpc('crm_assign_lead',{...scope,lead,assigned:fixture.outsider.id})).error,
+      'users without client access cannot receive leads')
+    done(await scoped.rpc('crm_assign_lead',{...scope,lead,assigned:fixture.scoped.id}))
+    assert.equal(expectData(await owner.from('lead_assignment_history').select('id').eq('lead_id',lead)).length,1,
+      'replaying the current assignee creates no duplicate audit event')
+    done(await scoped.rpc('crm_assign_lead',{...scope,lead,assigned:null}))
+    assignments=expectData(await owner.from('lead_assignment_history').select('from_user_id,to_user_id').eq('lead_id',lead).order('created_at'))
+    assert.deepEqual(assignments,[{from_user_id:null,to_user_id:fixture.scoped.id},{from_user_id:fixture.scoped.id,to_user_id:null}])
+    assert.ok((await outsider.rpc('crm_assign_lead',{...scope,lead,assigned:fixture.owner.id})).error)
     const [stages, row] = await Promise.all([
       owner.from('crm_pipeline_stages').select('*').eq('organization_id',fixture.org).eq('client_id',client).order('position'),
       owner.from('leads').select('*').eq('id',lead).single(),

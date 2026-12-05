@@ -34,7 +34,7 @@ export type AnalyticsSnapshot = Scope & { id: string; idempotency_key: string; s
   integration_connection_id: string | null; period_start: string; period_end: string; collected_at: string; collected_by: string;
   status: 'complete' | 'partial' | 'failed'; collection_job_id: string | null; request_fingerprint: string | null }
 export type AnalyticsObservation = Scope & { id: string; snapshot_id: string; campaign_id: string | null; content_id: string | null;
-  account_id: string | null; metric_code: string; metric_value: number; metric_period: string; currency_code: string | null;
+  account_id: string | null; publication_id: string | null; metric_code: string; metric_value: number; metric_period: string; currency_code: string | null;
   paid_type: 'organic' | 'paid' | 'unknown' | 'total'; provider_metric: string | null; observed_at: string }
 export type AnalyticsGap = Scope & { id: string; snapshot_id: string; metric_code: string; reason: string; detail: string | null }
 export type AnalyticsAggregate = { metric_code: string; label: string; unit: AnalyticsMetric['unit']; currency_code: string | null;
@@ -144,6 +144,9 @@ export type Database = { public: {
     record_manual_analytics_snapshot: { Args: { org: string; client: string; snapshot: string; idempotency: string;
       period_from: string; period_to: string; metric: string; amount: number; currency?: string | null; paid?: string;
       dimension?: string; dimension_id?: string | null }; Returns: string }
+    record_manual_publication_analytics: { Args: { org: string; client: string; snapshot: string; idempotency: string;
+      period_from: string; period_to: string; metric: string; amount: number; currency?: string | null; paid?: string;
+      publication: string }; Returns: string }
     analytics_aggregate: { Args: { org: string; client: string; period_from: string; period_to: string;
       dimension?: string; dimension_id?: string | null }; Returns: AnalyticsAggregate[] }
     request_analytics_sync: { Args: { org: string; client: string; account: string; request_id: string;

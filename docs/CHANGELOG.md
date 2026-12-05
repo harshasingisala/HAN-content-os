@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Publication-linked analytics
+
+- Manual analytics can now attach an immutable measurement to one confirmed publication destination, and analytics aggregation can scope to that exact publication ID. Account-wide provider metrics remain account-scoped.
+- Added tenant-composite publication references, idempotency validation, an append-only audited recording RPC and analytics UI selection limited to confirmed publications. AI evidence context retains the publication reference.
+- Migration `20261205170000_mega_phase2_publication_analytics.sql` and its database/browser contracts await isolated database verification; no hosted database was changed.
+
 ## 2026-12-05 · Visible publishing job and attempt history
 
 - Added an authenticated client-scoped RPC that exposes automatic publication job status, attempt count, retry due time and safe result codes without granting direct access to restricted worker tables.

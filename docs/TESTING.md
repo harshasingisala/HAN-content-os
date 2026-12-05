@@ -44,6 +44,10 @@ Unit contracts exercise model metadata GETs against fixed provider hosts, server
 
 The publishing integration contract now verifies scoped history for queued jobs, persisted rate-limited retry and due time, subsequent provider-confirmed success, ambiguous outcomes and cross-tenant denial. It also constrains the RPC's returned fields so restricted credentials, fences and payloads are not exposed. The browser contract checks the empty state alongside manual publication. These database/browser contracts cannot run while local Supabase is unavailable. The history RPC reads restricted `han_jobs` tables through a security-definer boundary and grants only authenticated execution; the new migration has not been applied to any database.
 
+## Publication-linked analytics
+
+The integration contract records a manual metric only against a provider-confirmed publication, verifies retry idempotency and publication-scoped aggregation, rejects an uncertain publication and denies cross-tenant recording. The browser workflow uses its manually confirmed post as the selected analytics dimension. These database/browser contracts require the disposable local Supabase runtime; the migration has not been applied to any database.
+
 ## Analytics verification
 
 Earlier on 2026-12-05, the analytics migration chain through `20261204190333` applied to the isolated Phase 2 stack, and eight serialized integration tests plus the persisted-measurement Chromium workflow passed. A follow-up client-timezone migration (`20261204191203`) was added after the UTC/local-date boundary was reproduced. In this session, lint, typecheck, build, and all 17 unit tests pass, including the timezone-boundary unit case. The migration and database-backed integration/browser checks are currently blocked: even `wsl --list --verbose` returns `Wsl/E_ACCESSDENIED`, so the guarded stack script refuses to query or modify Docker. The new migration has not been applied. The eight prior integration passes do not verify this new migration. Provider HTTP tests use mocked responses only; live credentials and collection were not tested.

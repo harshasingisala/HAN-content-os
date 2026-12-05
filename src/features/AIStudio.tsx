@@ -11,7 +11,7 @@ import { todayInTimezone } from '../lib/domain'
 const generated=z.object({id:z.uuid(),task:z.enum(['caption','adaptation','audit','analysis','strategy','experiment']),promptVersion:z.string(),provider:z.enum(['openai','gemini','anthropic']),
   model:z.string(),usage:z.object({inputTokens:z.number().nullable(),outputTokens:z.number().nullable(),totalTokens:z.number().nullable()}),output:z.record(z.string(),z.unknown()),
   evidence:z.array(z.object({id:z.uuid(),metric:z.string(),value:z.union([z.number(),z.string()]),currency:z.string().nullable(),period:z.string(),paidType:z.string(),
-    source:z.string(),sourceLabel:z.string(),sourceStatus:z.string(),collectedAt:z.string(),campaignId:z.string().nullable(),contentId:z.string().nullable(),accountId:z.string().nullable()})).optional(),
+    source:z.string(),sourceLabel:z.string(),sourceStatus:z.string(),collectedAt:z.string(),campaignId:z.string().nullable(),contentId:z.string().nullable(),accountId:z.string().nullable(),publicationId:z.string().nullable().optional()})).optional(),
   estimatedCost:z.object({currency:z.literal('USD'),input:z.string(),output:z.string(),total:z.string()}).nullable(),reviewStatus:z.literal('pending'),
   brandGuidelinesVersionId:z.uuid().nullable().optional(),brandGuidelinesVersion:z.number().int().positive().nullable().optional()})
 const capabilityResponse=z.object({providers:z.array(z.object({provider:z.enum(['openai','gemini','anthropic']),configured:z.boolean(),

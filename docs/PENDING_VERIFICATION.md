@@ -19,6 +19,7 @@ The latest explicitly recorded isolated migration verification is `2026120419033
 - `20261205140000_mega_phase2_crm_import_duplicate_association.sql`
 - `20261205150000_mega_phase2_ai_brand_guidelines.sql`
 - `20261205160000_mega_phase2_publication_delivery_history.sql`
+- `20261205170000_mega_phase2_publication_analytics.sql`
 
 Current blocker: WSL returns `Wsl/E_ACCESSDENIED`, so the isolated Supabase database runtime is unavailable. Do not apply this migration chain to the hosted Supabase project as a substitute.
 

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, done, type Db } from '../lib/api'
 import { formatLocal, todayInTimezone } from '../lib/domain'
-import type { AnalyticsAggregate, AnalyticsMetric, Campaign, Client, Content, SocialAccount } from '../lib/database'
+import type { AnalyticsAggregate, AnalyticsMetric, Campaign, Client, Content, Publication, PublicationVariant, SocialAccount } from '../lib/database'
 
 const rowSchema = z.object({ code: z.string(), label: z.string(), unit: z.enum(['count','seconds','minutes','ratio','currency']),
   aggregation: z.string(), paid_breakdown: z.boolean(), description: z.string(), active: z.boolean() })
@@ -22,13 +22,25 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
   const metrics = useQuery({ queryKey: ['analytics-metric-dictionary'], queryFn: async () =>
     data(await db.from('analytics_metric_dictionary').select('*').eq('active', true).order('label')).map(row => rowSchema.parse(row) as AnalyticsMetric) })
   const dimensions = useQuery({ queryKey: ['analytics-dimensions', client.id], queryFn: async () => {
-    const [campaigns, content, accounts] = await Promise.all([
+    const [campaigns, content, accounts, publications] = await Promise.all([
       db.from('campaigns').select('id,name').eq('organization_id', client.organization_id).eq('client_id', client.id).order('name').limit(200),
       db.from('content_items').select('id,title').eq('organization_id', client.organization_id).eq('client_id', client.id).order('updated_at', { ascending: false }).limit(200),
       db.from('social_accounts').select('id,name,platform,connection_id').eq('organization_id', client.organization_id).eq('client_id', client.id).order('name').limit(200),
+      db.from('publications').select('id,variant_id,account_id,status,published_at').eq('organization_id', client.organization_id).eq('client_id', client.id)
+        .in('status',['manually_confirmed','provider_confirmed']).order('published_at',{ascending:false}).limit(200),
     ])
+    const published=data(publications) as Pick<Publication,'id'|'variant_id'|'account_id'|'status'|'published_at'>[]
+    const variants=published.length?data(await db.from('publication_variants').select('id,content_id').eq('organization_id',client.organization_id)
+      .eq('client_id',client.id).in('id',published.map(row=>row.variant_id))) as Pick<PublicationVariant,'id'|'content_id'>[]:[]
+    const publicationAccounts=published.length?data(await db.from('social_accounts').select('id,name,platform').eq('organization_id',client.organization_id)
+      .eq('client_id',client.id).in('id',published.map(row=>row.account_id))) as Pick<SocialAccount,'id'|'name'|'platform'>[]:[]
+    const publicationContent=variants.length?data(await db.from('content_items').select('id,title').eq('organization_id',client.organization_id)
+      .eq('client_id',client.id).in('id',variants.map(row=>row.content_id))) as Pick<Content,'id'|'title'>[]:[]
+    const variantById=new Map(variants.map(row=>[row.id,row])),titleById=new Map(publicationContent.map(row=>[row.id,row.title]))
+    const accountById=new Map(publicationAccounts.map(row=>[row.id,row]))
     return { campaigns: data(campaigns) as Pick<Campaign,'id'|'name'>[], content: data(content) as Pick<Content,'id'|'title'>[],
-      accounts: data(accounts) as Pick<SocialAccount,'id'|'name'|'platform'|'connection_id'>[] }
+      accounts: data(accounts) as Pick<SocialAccount,'id'|'name'|'platform'|'connection_id'>[],
+      publications:published.map(row=>({id:row.id,label:`${titleById.get(variantById.get(row.variant_id)?.content_id??'')??'Published content'} · ${accountById.get(row.account_id)?.name??'Social account'} · ${row.published_at?formatLocal(row.published_at,client.timezone):'time unavailable'}`})) }
   } })
   const connections = useQuery({ queryKey: ['analytics-connections', client.id], queryFn: async () => data(await db.from('integration_connections')
     .select('id,provider,status').eq('organization_id', client.organization_id).eq('client_id', client.id)) })
@@ -53,18 +65,19 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
     if (syncStatus.data?.status === 'succeeded') { void refetchAggregates(); void refetchSnapshots() }
   }, [syncStatus.data?.status, refetchAggregates, refetchSnapshots])
   const selectedMetric = metrics.data?.find(row => row.code === metric)
-  const selectedDimensionItems = dimensions.data?.[dimension === 'campaign' ? 'campaigns' : dimension === 'content' ? 'content' : 'accounts'] ?? []
+  const selectedDimensionItems = dimensions.data?.[dimension === 'publication'?'publications':dimension === 'campaign' ? 'campaigns' : dimension === 'content' ? 'content' : 'accounts'] ?? []
   return <div className="stack">
     <Panel title="Analytics overview">
       <Notice error={metrics.error} /><Notice error={aggregates.error} /><Notice error={snapshots.error} />
       <div className="button-row"><label>From<input aria-label="Analytics start date" type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
         <label>Through<input aria-label="Analytics end date" type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
         <label>Scope<select aria-label="Analytics scope" value={dimension} onChange={event => { setDimension(event.target.value); setDimensionId('') }}>
-          <option value="client">Workspace</option><option value="campaign">Campaign</option><option value="content">Post</option><option value="account">Social account</option>
+          <option value="client">Workspace</option><option value="campaign">Campaign</option><option value="content">Post</option><option value="account">Social account</option><option value="publication">Published destination</option>
         </select></label>
         {dimension !== 'client' && <label>Record<select aria-label="Analytics scoped record" value={dimensionId} onChange={event => setDimensionId(event.target.value)}>
-          <option value="">Select a record</option>{selectedDimensionItems.map(item => <option key={item.id} value={item.id}>{'name' in item ? item.name : item.title}</option>)}
+          <option value="">Select a record</option>{selectedDimensionItems.map(item => <option key={item.id} value={item.id}>{'label' in item?item.label:'name' in item ? item.name : item.title}</option>)}
         </select></label>}
+        {dimension==='publication'&&<small>Only confirmed publications appear. Provider account metrics remain account-scoped.</small>}
       </div>
       {aggregates.isPending && <p role="status">Loading saved measurements…</p>}
       {!aggregates.isPending && aggregates.data?.length === 0 && <Empty>No measurements are available for this period. Missing provider access is not recorded as zero.</Empty>}
@@ -77,6 +90,7 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
     <Panel title="Record a manual measurement">
       <p>Manual values retain a clear source label and are stored in a separate immutable snapshot.</p>
       <Notice error={dimensions.error} />
+      {dimension==='publication'&&!dimensions.isPending&&!selectedDimensionItems.length&&<Empty>Confirm a publication before recording destination-level measurements.</Empty>}
       <ActionForm label="Save manual measurement" success="Manual measurement saved." onSave={async form => {
         const metricValue = z.coerce.number().finite().nonnegative().safeParse(value(form,'amount'))
         const periodFrom = dateString.safeParse(value(form,'period_from'))
@@ -85,10 +99,12 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
         if (!selectedMetric) throw new Error('Choose a known metric.')
         const selectedId = value(form, 'dimension_id') || null
         if (dimension !== 'client' && !selectedId) throw new Error('Choose the record this measurement describes.')
-        done(await db.rpc('record_manual_analytics_snapshot', { org: client.organization_id, client: client.id,
+        const common={ org: client.organization_id, client: client.id,
           snapshot: crypto.randomUUID(), idempotency: crypto.randomUUID(), period_from: periodFrom.data, period_to: periodTo.data,
           metric: selectedMetric.code, amount: metricValue.data, currency: selectedMetric.unit === 'currency' ? value(form, 'currency').trim().toUpperCase() : null,
-          paid: value(form, 'paid_type'), dimension, dimension_id: selectedId }))
+          paid: value(form, 'paid_type') }
+        done(dimension==='publication'?await db.rpc('record_manual_publication_analytics',{...common,publication:selectedId!}):
+          await db.rpc('record_manual_analytics_snapshot',{...common,dimension,dimension_id:selectedId}))
         await aggregates.refetch(); await snapshots.refetch()
       }}>
         <label>Metric<select name="metric" value={metric} onChange={event => setMetric(event.target.value)}>{metrics.data?.map(row =>
@@ -101,9 +117,9 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
         <label>Source classification<select name="paid_type"><option value="unknown">Unspecified</option><option value="organic">Organic</option>
           <option value="paid">Paid</option><option value="total">Total</option></select></label>
         <label>Measurement level<select value={dimension} onChange={event => { setDimension(event.target.value); setDimensionId('') }}><option value="client">Workspace</option>
-          <option value="campaign">Campaign</option><option value="content">Post</option><option value="account">Social account</option></select></label>
-        {dimension !== 'client' && <label>Record<select name="dimension_id" required value={dimensionId} onChange={event => setDimensionId(event.target.value)}><option value="" disabled>Select record</option>
-          {selectedDimensionItems.map(item => <option key={item.id} value={item.id}>{'name' in item ? item.name : item.title}</option>)}</select></label>}
+          <option value="campaign">Campaign</option><option value="content">Post</option><option value="account">Social account</option><option value="publication">Published destination</option></select></label>
+        {dimension !== 'client' && <label>{dimension==='publication'?'Confirmed publication':'Record'}<select name="dimension_id" required value={dimensionId} onChange={event => setDimensionId(event.target.value)}><option value="" disabled>Select record</option>
+          {selectedDimensionItems.map(item => <option key={item.id} value={item.id}>{'label' in item?item.label:'name' in item ? item.name : item.title}</option>)}</select></label>}
       </ActionForm>
     </Panel>
     <Panel title="Collection and freshness">

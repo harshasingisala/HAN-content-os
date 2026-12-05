@@ -160,7 +160,7 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
         if(!adapter||!model)throw new HttpError(503,`${input.provider} live AI execution is awaiting configuration`)
         const claims=await db.auth.getClaims(token)
         if(claims.error||claims.data?.claims.sub!==identity.data.user.id)throw new HttpError(401,'Session unavailable')
-        const observations=await db.from('analytics_observations').select('id,snapshot_id,campaign_id,content_id,account_id,metric_code,metric_value,metric_period,currency_code,paid_type,observed_at')
+        const observations=await db.from('analytics_observations').select('id,snapshot_id,campaign_id,content_id,account_id,publication_id,metric_code,metric_value,metric_period,currency_code,paid_type,observed_at')
           .eq('organization_id',args.org).eq('client_id',args.client).gte('metric_period',input.periodFrom).lte('metric_period',input.periodTo)
           .order('metric_period').order('id').limit(121)
         if(observations.error)throw new HttpError(503,'Saved analytics evidence is unavailable')
@@ -177,7 +177,7 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
           if(!snapshot)throw new HttpError(409,'An analytics observation lost its source snapshot; analysis was not saved.')
           return {id:row.id,metric:row.metric_code,value:row.metric_value,currency:row.currency_code,period:row.metric_period,
             paidType:row.paid_type,source:snapshot.source,sourceLabel:snapshot.source_label,sourceStatus:snapshot.status,
-            collectedAt:snapshot.collected_at,campaignId:row.campaign_id,contentId:row.content_id,accountId:row.account_id}})
+            collectedAt:snapshot.collected_at,campaignId:row.campaign_id,contentId:row.content_id,accountId:row.account_id,publicationId:row.publication_id}})
         const gapDisclosures=[...new Map(gaps.data.map(row=>[row.metric_code+':'+row.reason,{metric:row.metric_code,reason:row.reason}])).values()].slice(0,80)
         const task=aiPrompts[input.task],prompt=`Analysis type: ${input.task}\nClient-local analytics period: ${input.periodFrom} through ${input.periodTo}\n\nPersisted observations (the id field is the only citation identifier you may use):\n${JSON.stringify(evidence)}\n\nKnown missing metric disclosures from the same source snapshots (these are not zero-valued observations):\n${JSON.stringify(gapDisclosures)}\n\nReturn insights and recommendations grounded only in the supplied records. Every item must cite one or more observation IDs. Do not infer causation, make up baselines, compare unrelated currencies, or state guaranteed outcomes.`
         if(new TextEncoder().encode(prompt).length>28000)throw new HttpError(413,'Choose a narrower analytics window; the evidence exceeds the provider context limit.')

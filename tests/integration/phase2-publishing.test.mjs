@@ -104,6 +104,9 @@ test('manual publishing keeps destination approvals and historical evidence scop
     }
     const confirmedPublication = await queue(confirmedVariant)
     const uncertainPublication = await queue(uncertainVariant)
+    const observationDate=new Date(Date.now()-86400000).toISOString().slice(0,10)
+    assert.ok((await owner.rpc('record_manual_publication_analytics',{org,client,snapshot:randomUUID(),idempotency:randomUUID(),
+      period_from:observationDate,period_to:observationDate,metric:'impressions',amount:20,paid:'organic',publication:uncertainPublication})).error)
     const queuedHistory = expectData(await owner.rpc('publication_delivery_history', { org, client }))
     const queuedJob = queuedHistory.find(row => row.publication_id === confirmedPublication)
     assert.deepEqual(Object.keys(queuedJob).sort(),['account_name','attempt_count','attempt_finished_at','attempt_number','attempt_outcome',
@@ -154,6 +157,16 @@ test('manual publishing keeps destination approvals and historical evidence scop
     assert.equal(uncertainAttempt.job_status, 'blocked')
     assert.equal(uncertainAttempt.publication_status, 'reconcile_required')
     assert.equal(uncertainAttempt.result_code, 'publication_uncertain')
+    const analyticsKey=randomUUID(),analyticsSnapshot=randomUUID(),publicationMeasurement={org,client,snapshot:analyticsSnapshot,idempotency:analyticsKey,
+      period_from:observationDate,period_to:observationDate,metric:'impressions',amount:28,paid:'organic',publication:confirmedPublication}
+    assert.equal(expectData(await owner.rpc('record_manual_publication_analytics',publicationMeasurement)),analyticsSnapshot)
+    assert.equal(expectData(await owner.rpc('record_manual_publication_analytics',publicationMeasurement)),analyticsSnapshot)
+    const publicationMetrics=expectData(await owner.rpc('analytics_aggregate',{org,client,period_from:observationDate,period_to:observationDate,
+      dimension:'publication',dimension_id:confirmedPublication}))
+    assert.equal(publicationMetrics.length,1)
+    assert.equal(publicationMetrics[0].total,28)
+    assert.deepEqual(publicationMetrics[0].source_labels,['Manual publication measurement'])
+    assert.ok((await outsider.rpc('record_manual_publication_analytics',{...publicationMeasurement,snapshot:randomUUID(),idempotency:randomUUID()})).error)
     assert.equal(await runNextJob(worker.sql, new ProviderRegistry(), () => {}, { vault, publisher }), false)
   } finally {
     await Promise.all([env.sql.end({ timeout: 5 }), worker?.close()])

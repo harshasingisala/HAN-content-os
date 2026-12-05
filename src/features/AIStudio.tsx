@@ -13,6 +13,7 @@ const generated=z.object({id:z.uuid(),task:z.enum(['caption','adaptation','audit
   evidence:z.array(z.object({id:z.uuid(),metric:z.string(),value:z.union([z.number(),z.string()]),currency:z.string().nullable(),period:z.string(),paidType:z.string(),
     source:z.string(),sourceLabel:z.string(),sourceStatus:z.string(),collectedAt:z.string(),campaignId:z.string().nullable(),contentId:z.string().nullable(),accountId:z.string().nullable()})).optional(),
   estimatedCost:z.object({currency:z.literal('USD'),input:z.string(),output:z.string(),total:z.string()}).nullable(),reviewStatus:z.literal('pending')})
+const capabilityResponse=z.object({providers:z.array(z.object({provider:z.enum(['openai','gemini','anthropic']),configured:z.boolean()}))})
 const taskLabel={caption:'Caption assistance',adaptation:'Platform adaptation',audit:'Content audit',analysis:'Performance analysis',
   strategy:'Strategy recommendations',experiment:'Experiment suggestions'}
 const providerLabel={openai:'OpenAI',gemini:'Gemini',anthropic:'Claude'}
@@ -21,6 +22,16 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
   const cache=useQueryClient(),scope={organizationId:client.organization_id,clientId:client.id}
   const today=todayInTimezone(client.timezone),[taskChoice,setTaskChoice]=useState('caption')
   const [failure,setFailure]=useState<unknown>(null),[busy,setBusy]=useState(false),[draft,setDraft]=useState<z.infer<typeof generated>|null>(null)
+  const capabilities=useQuery({queryKey:['ai-provider-capabilities',client.id],queryFn:async()=>{
+    const session=await db.auth.getSession()
+    if(session.error||!session.data.session)throw new Error('Sign in again to check AI configuration.')
+    const query=new URLSearchParams(scope)
+    const response=await fetch(sameOriginApiPath(`/api/ai/capabilities?${query}`),{redirect:'error',headers:{authorization:'Bearer '+session.data.session.access_token}})
+    const body=await response.json() as unknown
+    if(!response.ok)throw new Error(typeof body==='object'&&body!==null&&'error'in body?String(body.error):`AI status request failed (${response.status}).`)
+    return capabilityResponse.parse(body)
+  }})
+  const readyProviders=new Set((capabilities.data?.providers??[]).filter(row=>row.configured).map(row=>row.provider))
   const generations=useQuery({queryKey:['ai-generations',client.id],queryFn:async()=>{
     const result=await db.from('ai_generations').select('*').eq('organization_id',scope.organizationId).eq('client_id',client.id)
       .order('created_at',{ascending:false}).limit(100)
@@ -46,9 +57,11 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
       const session=await db.auth.getSession()
       if(session.error||!session.data.session)throw new Error('Sign in again to use the AI studio.')
       const selectedTask=value(form,'task'),analysis=['analysis','strategy','experiment'].includes(selectedTask)
+      const provider=value(form,'provider')
+      if(!readyProviders.has(provider as 'openai'|'gemini'|'anthropic'))throw new Error('This AI provider is awaiting server configuration.')
       const response=await fetch(sameOriginApiPath(`/api/ai/${analysis?'analyze':'generate'}`),{method:'POST',redirect:'error',headers:{authorization:'Bearer '+session.data.session.access_token,
-        'content-type':'application/json'},body:JSON.stringify(analysis?{...scope,provider:value(form,'provider'),task:selectedTask,periodFrom:value(form,'period_from'),periodTo:value(form,'period_to')}:
-          {...scope,provider:value(form,'provider'),task:selectedTask,platform:value(form,'platform'),brandContext:value(form,'brand_context'),brief:value(form,'brief')})})
+        'content-type':'application/json'},body:JSON.stringify(analysis?{...scope,provider,task:selectedTask,periodFrom:value(form,'period_from'),periodTo:value(form,'period_to')}:
+          {...scope,provider,task:selectedTask,platform:value(form,'platform'),brandContext:value(form,'brand_context'),brief:value(form,'brief')})})
       const body=await response.json() as unknown
       if(!response.ok)throw new Error(typeof body==='object'&&body!==null&&'error'in body?String(body.error):`AI request failed (${response.status}).`)
       setDraft(generated.parse(body));await generations.refetch()
@@ -64,8 +77,14 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
   }
   return <div className="stack"><div className="columns"><Panel title="AI Content Studio">
     <p>Generated drafts are stored in this client workspace and require a human review decision. Use only material this team is authorized to send to the selected provider. No provider key is stored in the browser.</p>
-    <ActionForm label={busy?'Generating…':'Generate review draft'} reset={false} onSave={generate}>
-      <label>Provider<select name="provider" defaultValue="openai">{Object.entries(providerLabel).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
+    {capabilities.isPending&&<p role="status">Checking server-side AI provider configuration…</p>}
+    <Notice error={capabilities.error}/>
+    {capabilities.isError&&<button type="button" onClick={()=>void capabilities.refetch()}>Retry AI configuration check</button>}
+    {!!capabilities.data&&!readyProviders.size&&<Empty>Live AI is awaiting server-side provider credentials and model configuration. Saved drafts remain available for review.</Empty>}
+    <ActionForm label={busy?'Generating…':'Generate review draft'} reset={false} onSave={generate}
+      disabled={busy||capabilities.isPending||capabilities.isError||readyProviders.size===0}>
+      <label>Provider<select name="provider" defaultValue="openai">{Object.entries(providerLabel).map(([key,label])=><option value={key} key={key} disabled={!readyProviders.has(key as 'openai'|'gemini'|'anthropic')}>
+        {label}{readyProviders.has(key as 'openai'|'gemini'|'anthropic')?'':' · awaiting configuration'}</option>)}</select></label>
       <label>Task<select name="task" value={taskChoice} onChange={event=>setTaskChoice(event.target.value)}>{Object.entries(taskLabel).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
       {['analysis','strategy','experiment'].includes(taskChoice)?<div className="button-row"><label>Analytics from<input name="period_from" type="date" defaultValue={today} required /></label>
         <label>Analytics through<input name="period_to" type="date" defaultValue={today} required /></label></div>:<>

@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AiProviderError, aiPrompts, anthropicAdapter, exactTokenCostUsd, geminiAdapter, openAiAdapter, sumExactUsd } from '../../server/ai.ts'
+import { AiProviderError, aiPrompts, aiProviderReadiness, aiRegistry, anthropicAdapter, exactTokenCostUsd, geminiAdapter, openAiAdapter, sumExactUsd } from '../../server/ai.ts'
 
 const schema={type:'object',additionalProperties:false,properties:{caption:{type:'string'},hashtags:{type:'array',items:{type:'string'}}},required:['caption','hashtags']}
 const request={model:'test-model',system:'System instruction',prompt:'Synthetic fixture only',outputSchema:schema}
+
+test('AI provider readiness requires both a configured server adapter and a model',()=>{
+  const empty=aiProviderReadiness(aiRegistry({}),{})
+  assert.deepEqual(empty.map(row=>row.configured),[false,false,false])
+  const configured=aiProviderReadiness(aiRegistry({openai:'fixture-key',gemini:'fixture-key'}),{openai:'gpt-fixture'})
+  assert.deepEqual(configured,[{provider:'openai',configured:true},{provider:'gemini',configured:false},{provider:'anthropic',configured:false}])
+})
 
 test('OpenAI Responses adapter uses a fixed host, no stored response, JSON schema and parses usage',async()=>{
   let captured:RequestInit|undefined, url=''

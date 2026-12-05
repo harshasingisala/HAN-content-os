@@ -15,8 +15,8 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   return <section className="panel"><h2>{title}</h2>{children}</section>
 }
 
-export function ActionForm({ onSave, children, label, success = 'Saved.', reset = true }:
-  { onSave: (values: FormData) => Promise<unknown>; children?: ReactNode; label: string; success?: string; reset?: boolean }) {
+export function ActionForm({ onSave, children, label, success = 'Saved.', reset = true, disabled = false }:
+  { onSave: (values: FormData) => Promise<unknown>; children?: ReactNode; label: string; success?: string; reset?: boolean; disabled?: boolean }) {
   const cache = useQueryClient()
   const [pending, setPending] = useState(false)
   const [outcome, setOutcome] = useState<{ ok: boolean; message: string } | null>(null)
@@ -38,7 +38,7 @@ export function ActionForm({ onSave, children, label, success = 'Saved.', reset 
       setPending(false)
     }
   }}>
-    <fieldset disabled={pending}>{children}<button className="primary" type="submit">{pending ? 'Saving…' : label}</button></fieldset>
+    <fieldset disabled={pending || disabled}>{children}<button className="primary" type="submit">{pending ? 'Saving…' : label}</button></fieldset>
     {outcome && <p className={outcome.ok ? 'notice success' : 'notice error'} role={outcome.ok ? 'status' : 'alert'}>{outcome.message}</p>}
   </form>
 }

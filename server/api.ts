@@ -6,7 +6,7 @@ import { InvalidMedia, type MediaVerifier } from './media.ts'
 import type { DriveConnection } from './drive-connection.ts'
 import { DriveError } from './drive.ts'
 import { driveImportRequest, readDriveImage } from './drive-import.ts'
-import { aiPrompts, AiProviderError, exactTokenCostUsd, sumExactUsd, type AiProvider } from './ai.ts'
+import { aiPrompts, aiProviderReadiness, AiProviderError, exactTokenCostUsd, sumExactUsd, type AiProvider } from './ai.ts'
 import { verifyWebhookEndpoint } from './webhooks.ts'
 import { citedObservationIds } from '../src/lib/ai-evidence.ts'
 
@@ -71,9 +71,10 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
         return
       }
       const assetRoute = parts[1] === 'assets' && parts[3] === 'verify' && parts.length === 4 && request.method === 'POST'
+      const aiCapabilitiesRoute=parts[1]==='ai'&&parts[2]==='capabilities'&&parts.length===3&&request.method==='GET'
       const aiRoute = parts[1] === 'ai' && parts[2] === 'generate' && parts.length === 3 && request.method === 'POST'
       const aiAnalysisRoute=parts[1]==='ai'&&parts[2]==='analyze'&&parts.length===3&&request.method==='POST'
-      if (parts[0] !== 'api' || (parts[1] !== 'integrations' && !assetRoute && !aiRoute && !aiAnalysisRoute) || parts.length > 4) {
+      if (parts[0] !== 'api' || (parts[1] !== 'integrations' && !assetRoute && !aiCapabilitiesRoute && !aiRoute && !aiAnalysisRoute) || parts.length > 4) {
         throw new HttpError(404, 'Route not found')
       }
       const token = request.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1]
@@ -92,6 +93,11 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
       if (owned.error) throw new HttpError(503, 'Client authorization unavailable')
       if (!owned.data) throw new HttpError(403, 'Client access required')
       const args = { org: scope.organizationId, client: scope.clientId }
+
+      if (aiCapabilitiesRoute) {
+        json(response,200,{providers:aiProviderReadiness(ai?.adapters,ai?.models)})
+        return
+      }
 
       if (aiRoute) {
         if (!ai) throw new HttpError(503,'Live AI generation is awaiting server configuration')

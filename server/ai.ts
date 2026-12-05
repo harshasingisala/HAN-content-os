@@ -164,3 +164,11 @@ export function aiRegistry(keys: {openai?:string;gemini?:string;anthropic?:strin
     ...(keys.anthropic?[ [ 'anthropic',anthropicAdapter(keys.anthropic,transport) ] as const ]:[]),
   ])
 }
+
+export function aiProviderReadiness(adapters: Map<AiProvider,AiAdapter> | undefined,
+  models: Partial<Record<AiProvider,string>> | undefined) {
+  return (['openai','gemini','anthropic'] as const).map(provider => ({
+    provider,
+    configured: Boolean(adapters?.has(provider) && models?.[provider]?.trim()),
+  }))
+}

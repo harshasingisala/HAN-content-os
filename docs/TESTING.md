@@ -105,3 +105,9 @@ Tests create unique synthetic data and leave it in this isolated development env
 
 - AI Studio requests now target a validated same-origin API path; Vite proxies `/api` to the trusted local API. Static route tests reject external hosts, URL credentials, and non-API paths before any session bearer token is sent.
 - Unit tests pass (43 total); lint, typecheck, and production build pass. No production reverse proxy or live AI provider was available to verify end-to-end delivery.
+
+## AI provider readiness increment
+
+- The new `/api/ai/capabilities` route verifies the caller session and client access before returning only configured/not-configured booleans. Provider readiness requires both a server adapter and selected model.
+- Added unit coverage for readiness and a local integration contract for authenticated status, cross-tenant denial, and unauthenticated denial. The integration contract is not run until the isolated database is available.
+- `npm run lint`, `npm run typecheck`, `npm test` (44 tests), and `npm run build` pass; production dependency annotation and bundle-size warnings remain.

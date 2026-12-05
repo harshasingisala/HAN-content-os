@@ -17,6 +17,7 @@
 
 - Removed the AI Studio's hard-coded localhost API target. AI requests now use a validated same-origin `/api/ai/...` path so the authenticated session stays on the application origin and can reach a deployed trusted API.
 - Vite proxies the complete `/api` prefix to the local API during development. Added tests that reject cross-origin and non-API targets. Live AI still requires server provider configuration.
+- Added an authenticated, tenant-checked AI capability endpoint. The Studio now shows configured providers and disables providers awaiting server credentials/model selection without returning secret configuration.
 
 ## 2026-12-05 · Reference-driven calendar experience
 

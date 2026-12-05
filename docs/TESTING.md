@@ -85,3 +85,11 @@ npm run test:e2e
 | Local restore | Passed relational and media checks; [recovery evidence](RECOVERY_TEST_LOCAL.md) |
 
 Tests create unique synthetic data and leave it in this isolated development environment. The recovery script deliberately refuses a populated restore target. Hosted staging, production and other browsers were outside this run.
+
+## 2026-12-05 hosted configuration sprint
+
+- Read-only Supabase MCP connection to the user-authorized project succeeded. Inventory confirmed no application migrations, public tables, Auth users, Storage buckets or objects. Security checks completed with no findings on the empty baseline.
+- Direct REST request from the restricted Windows sandbox failed before an HTTP response; application-level hosted persistence is not verified.
+- Hosted migrations were not applied. The organization is on the Free plan, for which Supabase's current backup guidance says downloadable daily database backups are unavailable; no separate restorable checkpoint/export was available through the connected tools.
+- Exact-project endpoint allowlist tests pass. `npm run lint`, `npm run typecheck`, `npm test` (41 tests), and `npm run build` pass. The production build reports the existing chunk-size warning.
+- Docker/WSL checks remain blocked by `Wsl/E_ACCESSDENIED`; Phase 2 local API ports 55341 and 55351 were not listening. No database reset or hosted write was attempted.

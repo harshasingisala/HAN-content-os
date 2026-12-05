@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 · Authorized hosted project boundary
+
+- Inventoried only Supabase project `ngwajtvbnxglaivwnzck` through its authorized connector. It is healthy and empty of application migrations, public tables, Auth users, buckets and objects; no hosted schema changes were made.
+- Added a browser URL allowlist for loopback development or the exact HTTPS Supabase hostname identified by `VITE_SUPABASE_PROJECT_REF`, with unit coverage for lookalike and unauthorized hosts.
+- Configured ignored `.env.local` with the authorized project's URL/reference and publishable key; no database password or server credential was written.
+- Hosted DDL remains gated because the organization is on Free, a restorable backup/export could not be obtained, and the direct REST probe from this sandbox failed before an HTTP response. See [hosted checkpoint](HOSTED_PROJECT_CHECKPOINT.md).
+
 ## 2026-12-05 · Reference-driven calendar experience
 
 - Reworked the persisted calendar to show both content records and platform publication records with real status labels, client-timezone dates, campaign/platform filters, month/week/day views, and direct content navigation.

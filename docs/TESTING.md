@@ -4,6 +4,8 @@
 
 CRM CSV parsing unit tests cover quoted commas/newlines, CRLF, normalization, invalid contacts, malformed headers, byte/row limits and duplicate keys. Web intake key generation and exact raw-body HMAC signing have unit tests. Database contract tests cover tenant isolation, campaign linkage, activity completion, configurable stages, atomic imports, duplicate overrides, signed intake, replay idempotency, touchpoint persistence, revocation and rollback. They could not run because WSL returns `Wsl/E_ACCESSDENIED`; the signed-intake migration is unapplied. No hosted or public live intake was tested.
 
+Campaign tracking adds a local contract for public redirect resolution, raw daily visit counts, tenant isolation and paused-link denial. QR encoding tests cover the supported payload size, matrix shape and quiet-zone SVG. The database contract and scan validation on a device have not run; public link sharing requires a deployed HTTPS host and SPA route fallback.
+
 ## Finance verification
 
 Unit tests cover exact six-decimal parsing/formatting, bounded CSV validation, external-reference requirements, all five attribution methods, exact micro-unit allocations and preservation of unattributed balances. The local database integration contract covers refund caps, adjustment math, currency isolation, duplicate preview, atomic/idempotent import, matched and mismatched reconciliation history, tenant denial and text-safe summary values. It has not run because WSL access is denied; the finance migration remains unapplied. Hosted or live financial sources were not connected.

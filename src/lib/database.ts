@@ -71,6 +71,9 @@ export type CrmIntakeKey=Scope & {id:string;campaign_id:string|null;label:string
   last_used_at:string|null;revoked_at:string|null}
 export type LeadTouchpoint=Scope & {id:string;lead_id:string;campaign_id:string|null;occurred_at:string;source:string;utm_source:string|null;
   utm_medium:string|null;utm_campaign:string|null;utm_term:string|null;utm_content:string|null;recorded_by:string;created_at:string}
+export type CampaignTrackingLink=Scope & {id:string;campaign_id:string;slug:string;label:string;channel:'qr'|'whatsapp'|'social'|'email'|'other';
+  destination_url:string;status:'active'|'paused';created_by:string;created_at:string;updated_at:string;last_clicked_at:string|null}
+export type CampaignLinkDailyVisit=Scope & {link_id:string;visit_day:string;visit_count:number;updated_at:string}
 
 type Table<Row, Insert = never, Update = never> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] }
 export type Database = { public: {
@@ -108,6 +111,8 @@ export type Database = { public: {
     webhook_subscriptions: Table<WebhookSubscription>
     crm_intake_keys: Table<CrmIntakeKey>
     lead_touchpoints: Table<LeadTouchpoint>
+    campaign_tracking_links: Table<CampaignTrackingLink>
+    campaign_link_daily_visits: Table<CampaignLinkDailyVisit>
   }
   Views: Record<never, never>
   Functions: {
@@ -148,6 +153,9 @@ export type Database = { public: {
     create_crm_intake_key: { Args: { org:string;client:string;key_id:string;secret_hash:string;key_label:string;campaign?:string|null }; Returns:string }
     revoke_crm_intake_key: { Args: { org:string;client:string;key_id:string }; Returns:undefined }
     ingest_signed_crm_lead: { Args: { p_key_id:string;p_sent_at:number;p_request_id:string;p_signature:string;p_raw_body:string }; Returns:string }
+    create_campaign_tracking_link: { Args:{org:string;client:string;link_id:string;slug_value:string;campaign:string;link_label:string;selected_channel:string;target_url:string}; Returns:string }
+    set_campaign_tracking_link: { Args:{org:string;client:string;link_id:string;selected_status:string}; Returns:undefined }
+    record_campaign_link_visit: { Args:{p_slug:string}; Returns:string }
     record_financial_transaction: { Args: { org: string; client: string; transaction_type: string; occurred: string; currency: string;
       amount_value: number | string; original?: string | null; lead?: string | null; campaign?: string | null; source?: string;
       external_ref?: string | null; memo?: string }; Returns: string }

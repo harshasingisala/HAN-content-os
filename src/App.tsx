@@ -177,7 +177,28 @@ function SessionRoot({ db }: { db: Db }) {
   return <SignedIn key={session.user.id} db={db} session={session} />
 }
 
+const publicRedirectRequests=new Map<string,Promise<string>>()
+function PublicCampaignRedirect({db,slug}:{db:Db;slug:string}){
+  const [failure,setFailure]=useState(false)
+  useEffect(()=>{
+    let active=true
+    let request=publicRedirectRequests.get(slug)
+    if(!request){request=(async()=>{const result=await db.rpc('record_campaign_link_visit',{p_slug:slug})
+      if(result.error||typeof result.data!=='string')throw result.error??new Error('Tracking destination unavailable')
+      const destination=new URL(result.data)
+      if(destination.protocol!=='https:'||destination.username||destination.password||destination.hash)throw new Error('Tracking destination invalid')
+      return destination.href
+    })();publicRedirectRequests.set(slug,request);setTimeout(()=>publicRedirectRequests.delete(slug),2000)}
+    void request.then(destination=>{if(active)location.replace(destination)},()=>{if(active)setFailure(true)})
+    return()=>{active=false}
+  },[db,slug])
+  return <main className="auth-shell"><section className="auth-card"><Brand/><h1>{failure?'Link unavailable':'Opening campaign link'}</h1>
+    {failure?<p>This campaign link is paused or unavailable. Ask the sender for an updated link.</p>:<p role="status">Redirecting to the campaign destination…</p>}</section></main>
+}
+
 export default function App() {
+  const redirect=/^\/r\/([A-Za-z0-9_-]{18,32})\/?$/.exec(location.pathname)
+  if(supabase&&redirect)return <PublicCampaignRedirect db={supabase} slug={redirect[1]!}/>
   return supabase ? <SessionRoot db={supabase} /> : <main className="auth-shell"><section className="auth-card">
     <Brand /><h1>Local setup required</h1><p>Configure a loopback Supabase URL and a publishable key in <code>.env.local</code>, then restart the app.</p>
   </section></main>

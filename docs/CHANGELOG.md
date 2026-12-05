@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Campaign QR and WhatsApp tracking
+
+- Added client/campaign-bound tracked links with channel-specific UTM parameters, anonymous HTTPS redirect handling and daily raw-visit aggregates that store no IP or device identifiers.
+- Added pause/reactivate controls, QR SVG encoding, WhatsApp share links, and tenant-isolated visit reporting in the CRM workspace.
+- Added redirect/counting and authorization contract tests. Public link sharing requires a deployed HTTPS app origin and SPA route fallback; database integration remains blocked by WSL access denial.
+
 ## 2026-12-05 · Persisted Command Center overview
 
 - Replaced the four-card placeholder with client-filtered live counts for campaigns, content, approvals, private assets, scheduled publications, leads and overdue follow-ups.

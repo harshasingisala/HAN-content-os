@@ -4,7 +4,8 @@ import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, done, type Db } from '../lib/api'
 import { duplicateKey, parseLeadCsv, type LeadImportRow } from '../lib/crm'
 import { createCrmIntakeSecret } from '../lib/crm-intake'
-import type { Campaign, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity } from '../lib/database'
+import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity } from '../lib/database'
+import { qrSvg } from '../lib/qr'
 
 export function CRM({ db, client }: { db: Db; client: Client }) {
   const cache = useQueryClient()
@@ -17,6 +18,14 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
     .select('id,name').eq('organization_id', scope.org).eq('client_id', client.id).order('name').limit(200)) as Pick<Campaign,'id'|'name'>[] })
   const intakeKeys=useQuery({queryKey:['crm-intake-keys',client.id],queryFn:async()=>data(await db.from('crm_intake_keys')
     .select('*').eq('organization_id',scope.org).eq('client_id',client.id).order('created_at',{ascending:false}).limit(50)) as CrmIntakeKey[]})
+  const trackingLinks=useQuery({queryKey:['crm-tracking-links',client.id],queryFn:async()=>{
+    const links=data(await db.from('campaign_tracking_links').select('*').eq('organization_id',scope.org).eq('client_id',client.id)
+      .order('created_at',{ascending:false}).limit(100)) as CampaignTrackingLink[]
+    if(!links.length)return {links,visits:[] as CampaignLinkDailyVisit[]}
+    const visits=data(await db.from('campaign_link_daily_visits').select('*').eq('organization_id',scope.org).eq('client_id',client.id)
+      .in('link_id',links.map(link=>link.id))) as CampaignLinkDailyVisit[]
+    return {links,visits}
+  }})
   const [selected, setSelected] = useState('')
   const [failure, setFailure] = useState<unknown>(null)
   const [importRows, setImportRows] = useState<LeadImportRow[]>([])
@@ -86,6 +95,23 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
     done(await db.rpc('create_crm_intake_key',{...scope,key_id:keyId,secret_hash:secretHash,key_label:value(form,'key_label').trim(),campaign:value(form,'intake_campaign')||null}))
     setNewIntakeSecret(`${keyId}.${secret}`);await intakeKeys.refetch()
   }
+  async function createTrackingLink(form:FormData){
+    const channel=value(form,'channel'),campaignId=value(form,'tracking_campaign')
+    const campaign=campaigns.data?.find(item=>item.id===campaignId)
+    if(!campaign)throw new Error('Choose a campaign in this workspace.')
+    const label=value(form,'link_label').trim(),target=new URL(value(form,'destination_url').trim())
+    if(target.protocol!=='https:'||target.username||target.password||target.hash)throw new Error('Use a secure HTTPS destination without credentials or fragments.')
+    const utmSource=value(form,'utm_source').trim()||(channel==='qr'?'qr':'whatsapp')
+    const utmMedium=value(form,'utm_medium').trim()||(channel==='qr'?'offline':'messaging')
+    target.searchParams.set('utm_source',utmSource);target.searchParams.set('utm_medium',utmMedium)
+    target.searchParams.set('utm_campaign',value(form,'utm_campaign').trim()||campaign.name)
+    target.searchParams.set('utm_content',label)
+    const bytes=crypto.getRandomValues(new Uint8Array(18)),binary=Array.from(bytes,item=>String.fromCharCode(item)).join('')
+    const slug=btoa(binary).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+    done(await db.rpc('create_campaign_tracking_link',{...scope,link_id:crypto.randomUUID(),slug_value:slug,campaign:campaignId,
+      link_label:label,selected_channel:channel,target_url:target.href}))
+    await trackingLinks.refetch()
+  }
   return <div className="stack">
     <div className="columns">
       <Panel title="Add a lead"><ActionForm label="Save lead" onSave={addLead} success="Lead saved with source and campaign attribution.">
@@ -137,6 +163,35 @@ const derivedKey = createHash('sha256').update(Buffer.from(secret, 'base64url'))
 const sentAt = Date.now(), requestId = randomUUID();
 const signature = createHmac('sha256', derivedKey).update(sentAt + '.' + requestId + '.' + rawBody).digest('hex');
 await fetch(process.env.SUPABASE_URL + '/rest/v1/rpc/ingest_signed_crm_lead', {method:'POST',headers:{apikey:process.env.SUPABASE_PUBLISHABLE_KEY,'content-type':'application/json'},body:JSON.stringify({p_key_id:keyId,p_sent_at:sentAt,p_request_id:requestId,p_signature:signature,p_raw_body:rawBody})});`}</code></pre></details>
+    </Panel>
+    <Panel title="QR and WhatsApp campaign links"><p>Each link records raw visits by UTC day without IP addresses or device fingerprints. Visits are opens, not unique people or confirmed leads. Appending campaign UTMs lets later signed, manual or imported CRM leads and sales retain campaign attribution.</p>
+      <ActionForm label="Create tracked campaign link" success="Tracked link created with campaign UTMs." onSave={createTrackingLink}>
+        <label>Link label<input name="link_label" required maxLength={100} placeholder="Spring flyer QR" /></label>
+        <div className="button-row"><label>Campaign<select name="tracking_campaign" required defaultValue=""><option value="" disabled>Select campaign</option>{campaigns.data?.map(campaign=><option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
+          <label>Channel<select name="channel" defaultValue="qr"><option value="qr">QR code</option><option value="whatsapp">WhatsApp share</option></select></label></div>
+        <label>HTTPS landing page<input name="destination_url" type="url" required placeholder="https://example.com/landing" /></label>
+        <div className="button-row"><label>UTM source<input name="utm_source" maxLength={200} placeholder="Set by channel" /></label>
+          <label>UTM medium<input name="utm_medium" maxLength={200} placeholder="Set by channel" /></label></div>
+        <label>UTM campaign override<input name="utm_campaign" maxLength={200} placeholder="Defaults to selected campaign name" /></label>
+      </ActionForm>
+      <Notice error={trackingLinks.error}/>
+      {(location.protocol!=='https:'||['localhost','127.0.0.1','[::1]'].includes(location.hostname))&&<p role="status">This workspace is on a local development host. QR and WhatsApp links will only open on this computer; deploy the app on a public HTTPS host before sharing them.</p>}
+      {!trackingLinks.data?.links.length&&<Empty>No tracked QR or WhatsApp links exist for this workspace.</Empty>}
+      <ul className="rows">{trackingLinks.data?.links.map(link=>{const trackedUrl=new URL(`/r/${link.slug}`,location.origin).href
+        const publicShareReady=location.protocol==='https:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+        const totalVisits=trackingLinks.data?.visits.filter(row=>row.link_id===link.id).reduce((sum,row)=>sum+Number(row.visit_count),0)??0
+        let svg='';try{svg=qrSvg(trackedUrl)}catch{/* A long app hostname can still use the tracked WhatsApp/text URL. */}
+        const shareUrl=`https://wa.me/?text=${encodeURIComponent(`${link.label}: ${trackedUrl}`)}`
+        return <li key={link.id}><div><strong>{link.label}</strong><small>{campaigns.data?.find(item=>item.id===link.campaign_id)?.name??'Campaign'} · {link.channel} · {link.status}</small>
+          <small>{totalVisits} raw visits · {link.last_clicked_at?`last opened ${new Date(link.last_clicked_at).toLocaleString()}`:'not opened yet'}</small>
+          <label>Tracked URL<input readOnly value={trackedUrl}/></label><label>Attributed destination<input readOnly value={link.destination_url}/></label>
+          {publicShareReady&&link.channel==='qr'&&svg&&<a href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} download={`${link.label.replaceAll(/[^A-Za-z0-9_-]/g,'_')}.svg`} aria-label={`Download QR code for ${link.label}`}>
+            <img className="tracking-qr" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} alt={`QR code for ${link.label}`}/><span>Download QR code (SVG)</span></a>}
+          {publicShareReady&&link.channel==='qr'&&!svg&&<small>QR generation supports app URLs up to 78 UTF-8 bytes; use copy/share for this longer host.</small>}
+          {publicShareReady&&link.channel==='whatsapp'&&<a href={shareUrl} target="_blank" rel="noreferrer">Open WhatsApp share</a>}</div>
+          <div className="button-row">{publicShareReady&&<button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(trackedUrl);setFailure(null)}catch(error){setFailure(error)}}}>Copy tracked URL</button>}
+            <button type="button" onClick={async()=>{done(await db.rpc('set_campaign_tracking_link',{...scope,link_id:link.id,selected_status:link.status==='active'?'paused':'active'}));await trackingLinks.refetch()}}>
+              {link.status==='active'?'Pause':'Reactivate'}</button></div></li>})}</ul>
     </Panel>
     <Panel title="Configure pipeline"><p>Stages apply only to this workspace. Renaming or ordering existing stages is reserved to preserve lead history; new stages are appended.</p>
       <ActionForm label="Add stage" onSave={async form => done(await db.rpc('crm_add_stage', { ...scope, stage_label: value(form, 'stage_label').trim() }))}

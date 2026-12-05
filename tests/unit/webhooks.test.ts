@@ -15,7 +15,8 @@ test('signed webhook validation checks timestamp, event identity, raw body and r
   assert.equal(verifyWebhook(secret,timestamp,event,signature,body,now),true)
   assert.equal(verifyWebhook(secret,timestamp,event,signature,body+' ',now),false)
   assert.equal(verifyWebhook(secret,String(now-301000),event,signature,body,now),false)
-  assert.equal(verifyWebhook(secret,timestamp,event,signature.slice(0,-1)+'0',body,now),false)
+  const changedSignature=`${signature.slice(0,7)}${signature[7]==='0'?'1':'0'}${signature.slice(8)}`
+  assert.equal(verifyWebhook(secret,timestamp,event,changedSignature,body,now),false)
 })
 test('delivery has stable idempotency and distinguishes accepted, transient and permanent results',async()=>{
   let init:RequestInit|undefined

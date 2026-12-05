@@ -45,6 +45,7 @@ form + form { margin-top: .8rem; }
 .metrics dt { font-size: .8rem; color: #456055; font-weight: 650; }
 .metrics dd { margin: .3rem 0 0; font-size: 1.75rem; line-height: 1.12; font-weight: 720; }
 .metrics .metric-link { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.tracking-qr { display: block; width: min(13rem, 100%); height: auto; border: 1px solid #d9e4dc; margin: .5rem 0; background: #fff; }
 .muted { color: #52645d; }
 .empty { padding: .75rem 0; color: #53645f; }
 .notice { padding: .55rem .7rem; margin: .65rem 0; border-radius: 8px; }

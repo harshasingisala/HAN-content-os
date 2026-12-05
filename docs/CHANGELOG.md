@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Versioned AI client brand guidance
+
+- Added client-scoped append-only brand guideline versions with audited saves and transactional outbox events. AI Content Studio can view the current guidance and save a new version.
+- Trusted content-draft generation now reads the latest authorized version server-side, treats it as reference data, and persists the exact version with each generated draft. No client-supplied guidance text is accepted by the generation endpoint.
+- Added tenant denial and fixture-transport integration coverage. The migration remains unapplied and this database contract remains blocked while local Supabase is unavailable; AI provider transport in this contract is mocked and does not verify a live provider.
+
 ## 2026-12-05 · Authorized hosted project boundary
 
 - Inventoried only Supabase project `ngwajtvbnxglaivwnzck` through its authorized connector. It is healthy and empty of application migrations, public tables, Auth users, buckets and objects; no hosted schema changes were made.

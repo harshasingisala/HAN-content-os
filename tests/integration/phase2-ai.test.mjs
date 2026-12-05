@@ -13,8 +13,28 @@ test('AI generation drafts are persisted, tenant scoped and require an audited r
     expectData(await owner.auth.signInWithPassword({email:fixture.owner.email,password:fixture.owner.password}))
     expectData(await outsider.auth.signInWithPassword({email:fixture.outsider.email,password:fixture.outsider.password}))
     const client=expectData(await owner.from('clients').insert({organization_id:fixture.org,name:'AI fixture',timezone:'Asia/Kolkata'}).select('id').single()).id
+    const firstGuidelinesId=expectData(await owner.rpc('save_client_brand_guidelines',{org:fixture.org,client,
+      guidelines:'Use a concise, friendly voice. Never invent product claims.'}))
+    assert.ok((await outsider.rpc('save_client_brand_guidelines',{org:fixture.org,client,guidelines:'Outsider text'})).error)
+    const firstGuidelines=expectData(await owner.from('client_brand_guideline_versions').select('id,version,guidelines').eq('id',firstGuidelinesId).single())
+    assert.equal(firstGuidelines.version,1)
+    assert.equal(firstGuidelines.guidelines,'Use a concise, friendly voice. Never invent product claims.')
+    const guidelinesId=expectData(await owner.rpc('save_client_brand_guidelines',{org:fixture.org,client,
+      guidelines:'Use a concise, friendly voice. Never invent product claims. Keep every caption under 120 words.'}))
+    const latestGuidelines=expectData(await owner.from('client_brand_guideline_versions').select('id,version,guidelines').eq('id',guidelinesId).single())
+    assert.equal(latestGuidelines.version,2)
+    assert.match(latestGuidelines.guidelines,/under 120 words/)
+    assert.ok((await owner.from('client_brand_guideline_versions').update({guidelines:'rewritten'}).eq('id',firstGuidelinesId)).error)
+    assert.ok((await owner.from('client_brand_guideline_versions').delete().eq('id',firstGuidelinesId)).error)
+    let providerPrompt=''
+    const adapters=aiRegistry({openai:'fixture-key'},async(_url,init)=>{
+      providerPrompt=JSON.parse(String(init.body)).input
+      return Response.json({id:'fixture-response',model:'fixture-model',status:'completed',
+        output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({caption:'Synthetic draft',hashtags:['#fixture'],review_notes:[]})}]}],
+        usage:{input_tokens:9,output_tokens:4,total_tokens:13}})
+    })
     const api=integrationApi(process.env.HAN_TEST_API_URL,process.env.HAN_TEST_PUBLIC_KEY,undefined,undefined,undefined,
-      {adapters:aiRegistry({openai:'fixture-key'}),models:{openai:'fixture-model'}})
+      {adapters,models:{openai:'fixture-model'}})
     await new Promise(resolve=>api.listen(0,'127.0.0.1',resolve))
     try {
       const address=api.address(),apiUrl=`http://127.0.0.1:${address.port}/api/ai/capabilities?${new URLSearchParams({organizationId:fixture.org,clientId:client})}`
@@ -22,6 +42,18 @@ test('AI generation drafts are persisted, tenant scoped and require an audited r
       const capabilities=await fetch(apiUrl,{headers:{authorization:'Bearer '+token}})
       assert.equal(capabilities.status,200)
       assert.deepEqual((await capabilities.json()).providers,[{provider:'openai',configured:true},{provider:'gemini',configured:false},{provider:'anthropic',configured:false}])
+      const generation=await fetch(`http://127.0.0.1:${address.port}/api/ai/generate`,{method:'POST',headers:{authorization:'Bearer '+token,
+        'content-type':'application/json'},body:JSON.stringify({organizationId:fixture.org,clientId:client,provider:'openai',task:'caption',
+          platform:'Instagram',brief:'Write a launch caption.'})})
+      if(generation.status!==201)throw new Error('AI fixture generation failed: '+await generation.text())
+      const generated=await generation.json()
+      assert.equal(generated.brandGuidelinesVersionId,guidelinesId)
+      assert.equal(generated.brandGuidelinesVersion,2)
+      assert.match(providerPrompt,/concise, friendly voice/)
+      assert.match(providerPrompt,/Never invent product claims/)
+      assert.match(providerPrompt,/under 120 words/)
+      assert.equal(expectData(await owner.from('ai_generations').select('brand_guidelines_version_id').eq('id',generated.id).single())
+        .brand_guidelines_version_id,guidelinesId)
       const outsiderToken=expectData(await outsider.auth.getSession()).session.access_token
       assert.equal((await fetch(apiUrl,{headers:{authorization:'Bearer '+outsiderToken}})).status,403)
       assert.equal((await fetch(apiUrl)).status,401)

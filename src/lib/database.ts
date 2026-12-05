@@ -60,7 +60,8 @@ export type FinanceReconciliation = { id: string; batch_id: string; category: 'c
 export type AiGeneration = Scope & { id: string; task: 'caption'|'adaptation'|'audit'|'analysis'|'strategy'|'experiment'; prompt_version: string; provider: 'openai'|'gemini'|'anthropic';
   model: string; input_tokens: number|null; output_tokens: number|null; input_cost_usd: string|null; output_cost_usd: string|null; total_cost_usd: string|null;
   output_data: Record<string,unknown>; review_status: 'pending'|'accepted'|'rejected';
-  requested_by: string; created_at: string; reviewed_by: string|null; reviewed_at: string|null }
+  requested_by: string; created_at: string; reviewed_by: string|null; reviewed_at: string|null; brand_guidelines_version_id: string|null }
+export type AiBrandGuidelineVersion = Scope & { id:string; version:number; guidelines:string; created_by:string; created_at:string }
 export type AiGenerationEvidence=Scope & {generation_id:string;observation_id:string;created_at:string}
 export type ReportSnapshot = Scope & { id: string; report_kind: 'internal'|'client_safe'; period_start: string; period_end: string;
   client_timezone: string; data: Record<string,unknown>; calculation_version: number; created_by: string; created_at: string }
@@ -107,6 +108,7 @@ export type Database = { public: {
     lead_activities: Table<LeadActivity>
     integration_connections: Table<IntegrationConnection>
     ai_generations: Table<AiGeneration>
+    client_brand_guideline_versions: Table<AiBrandGuidelineVersion>
     ai_generation_evidence: Table<AiGenerationEvidence>
     report_snapshots: Table<ReportSnapshot>
     report_export_audit: Table<{ id: string; organization_id: string; client_id: string; report_id: string; export_format: 'csv'|'pdf'; actor_id: string; created_at: string }>
@@ -183,6 +185,10 @@ export type Database = { public: {
     record_ai_generation: { Args: { org: string; client: string; generation: string; task_name: string; prompt_rev: string;
       selected_provider: string; selected_model: string; input_count: number|null; output_count: number|null; input_cost: string|null; output_cost: string|null;
       result: Record<string,unknown> }; Returns: string }
+    save_client_brand_guidelines: { Args: { org:string; client:string; guidelines:string }; Returns:string }
+    record_ai_generation_with_context: { Args: { org:string; client:string; generation:string; task_name:string; prompt_rev:string;
+      selected_provider:string; selected_model:string; input_count:number|null; output_count:number|null; input_cost:string|null; output_cost:string|null;
+      result:Record<string,unknown>; guidelines_version?:string|null }; Returns:string }
     record_ai_analysis: { Args: { org:string;client:string;generation:string;task_name:string;prompt_rev:string;selected_provider:string;
       selected_model:string;input_count:number|null;output_count:number|null;input_cost:string|null;output_cost:string|null;
       result:Record<string,unknown>;evidence_ids:string[] }; Returns:string }

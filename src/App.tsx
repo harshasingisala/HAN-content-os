@@ -125,7 +125,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
       {!client && !clients.isPending && !clients.isError && !['Workspaces', 'Settings'].includes(page) &&
         <Panel title="Choose a workspace"><Empty>{owner ? 'Create a client workspace to plan content.' : 'Ask an owner to grant access to a client workspace.'}</Empty>
           <button className="primary" onClick={() => navigate('Workspaces')}>Open workspaces</button></Panel>}
-      {client && page === 'Command Center' && <CommandCenter key={client.id} db={db} client={client} onOpen={goToItem} />}
+      {client && page === 'Command Center' && <CommandCenter key={client.id} db={db} client={client} onOpen={goToItem} onNavigate={navigate} />}
       {client && page === 'Content' && (item ? <div className="stack">
         <button className="back" onClick={() => setItem(null)}>← All content</button><ContentDetail key={item} db={db} client={client} id={item} />
       </div> : <div className="stack" key={client.id}><div className="columns"><Campaigns db={db} client={client} />

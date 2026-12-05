@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ActionForm, Empty, Notice, Panel, TimezoneField, value } from '../components/forms'
 import { bucket, data, done, downloadAssetManifest, listCampaigns, listContent } from '../lib/api'
 import type { Db } from '../lib/api'
-import type { Client, Content } from '../lib/database'
+import type { Client, Content, IntegrationConnection, Publication } from '../lib/database'
 import { clientSchema, formatLocal, nameSchema } from '../lib/domain'
 import { ContentFields, contentValues, Download, StatusBadge } from './ContentDetail'
 
@@ -169,22 +169,58 @@ export function Directory({ db, org, owner }: { db: Db; org: string; owner: bool
   </Panel>
 }
 
-export function CommandCenter({ db, client, onOpen }: { db: Db; client: Client; onOpen: (item: Content) => void }) {
-  const totals = useQuery({ queryKey: ['totals', client.id], queryFn: async () => {
-    const results = await Promise.all([
-      db.from('campaigns').select('id', { count: 'exact', head: true }).eq('client_id', client.id),
-      db.from('content_items').select('id', { count: 'exact', head: true }).eq('client_id', client.id),
-      db.from('content_items').select('id', { count: 'exact', head: true }).eq('client_id', client.id).eq('status', 'internal_review'),
-      db.from('asset_versions').select('id', { count: 'exact', head: true }).eq('client_id', client.id).not('ready_at', 'is', null),
+export function CommandCenter({ db, client, onOpen, onNavigate }: { db: Db; client: Client; onOpen: (item: Pick<Content,'id'>) => void;
+  onNavigate:(page:'Content'|'Calendar'|'Assets'|'Approvals'|'Publishing'|'Analytics'|'CRM'|'Finance'|'AI Studio'|'Reports'|'Integrations')=>void }) {
+  const overview=useQuery({queryKey:['command-center',client.organization_id,client.id],queryFn:async()=>{
+    const now=new Date().toISOString(),scope=(query:ReturnType<typeof db.from>)=>query.eq('organization_id',client.organization_id).eq('client_id',client.id)
+    const [campaigns,content,review,assets,scheduled,leads,followUps,snapshots,connections,recentContent,recentPublications]=await Promise.all([
+      scope(db.from('campaigns').select('id',{count:'exact',head:true})),
+      scope(db.from('content_items').select('id',{count:'exact',head:true})),
+      scope(db.from('content_items').select('id',{count:'exact',head:true}).eq('status','internal_review')),
+      scope(db.from('asset_versions').select('id',{count:'exact',head:true}).not('ready_at','is',null)),
+      scope(db.from('publications').select('id',{count:'exact',head:true}).in('status',['scheduled','queued'])),
+      scope(db.from('leads').select('id',{count:'exact',head:true})),
+      scope(db.from('lead_activities').select('id',{count:'exact',head:true}).eq('kind','follow_up').is('completed_at',null).lte('due_at',now)),
+      scope(db.from('analytics_snapshots').select('id,source_label,status,collected_at,period_start,period_end').order('collected_at',{ascending:false}).limit(1)),
+      scope(db.from('integration_connections').select('id,provider,status,health').neq('status','disconnected').order('provider')),
+      scope(db.from('content_items').select('id,title,status,scheduled_at,updated_at').eq('status','internal_review').order('updated_at',{ascending:true}).limit(5)),
+      scope(db.from('publications').select('id,status,scheduled_at').in('status',['scheduled','queued','provider_failed','reconcile_required'])
+        .order('scheduled_at',{ascending:true}).limit(5)),
     ])
-    for (const result of results) done(result)
-    return results.map(result => result.count)
-  } })
+    for(const result of [campaigns,content,review,assets,scheduled,leads,followUps,snapshots,connections,recentContent,recentPublications])done(result)
+    return {campaigns:campaigns.count??0,content:content.count??0,review:review.count??0,assets:assets.count??0,scheduled:scheduled.count??0,
+      leads:leads.count??0,followUps:followUps.count??0,latestSnapshot:snapshots.data?.[0]??null,
+      reviewItems:(recentContent.data??[]) as Pick<Content,'id'|'title'|'status'|'scheduled_at'|'updated_at'>[],
+      publicationItems:(recentPublications.data??[]) as Pick<Publication,'id'|'status'|'scheduled_at'>[],
+      connections:(connections.data??[]) as Pick<IntegrationConnection,'id'|'provider'|'status'|'health'>[]}
+  }})
   return <div className="stack">
-    <Notice error={totals.error} />
-    {totals.isPending && <p role="status">Loading workspace totals…</p>}
-    {totals.data && <dl className="metrics">{['Campaigns', 'Content items', 'In review', 'Private assets'].map((label, index) =>
-      <div key={label}><dt>{label}</dt><dd>{totals.data[index] ?? 'Unavailable'}</dd></div>)}</dl>}
+    <Notice error={overview.error} />
+    {overview.isPending&&<p role="status">Loading saved workspace activity…</p>}
+    {overview.data&&<><dl className="metrics">{[
+      {label:'Campaigns',value:overview.data.campaigns,page:'Content' as const},
+      {label:'Content items',value:overview.data.content,page:'Calendar' as const},
+      {label:'Awaiting review',value:overview.data.review,page:'Approvals' as const},
+      {label:'Scheduled publishing',value:overview.data.scheduled,page:'Publishing' as const},
+      {label:'Private assets',value:overview.data.assets,page:'Assets' as const},
+      {label:'CRM leads',value:overview.data.leads,page:'CRM' as const},
+      {label:'Overdue follow-ups',value:overview.data.followUps,page:'CRM' as const},
+    ].map(metric=><div key={metric.label}><dt>{metric.label}</dt><dd><button className="metric-link" type="button" onClick={()=>onNavigate(metric.page)}>{metric.value}</button></dd></div>)}</dl>
+    <div className="columns">
+      <Panel title="Needs attention"><h3>Content approvals</h3>{overview.data.reviewItems.length?<ul className="rows">{overview.data.reviewItems.map(item=><li key={item.id}>
+        <button className="text-button" onClick={()=>onOpen(item)}>{item.title}</button><small>Updated {formatLocal(item.updated_at,client.timezone)}</small></li>)}</ul>:<Empty>No content is waiting for review.</Empty>}
+        <button type="button" onClick={()=>onNavigate('Approvals')}>Open approvals</button>
+        <h3>Publishing queue</h3>{overview.data.publicationItems.length?<ul className="rows">{overview.data.publicationItems.map(item=><li key={item.id}><div><strong>{item.status.replaceAll('_',' ')}</strong>
+          <small>{item.scheduled_at?formatLocal(item.scheduled_at,client.timezone):'Schedule unavailable'} · record {item.id}</small></div><button type="button" onClick={()=>onNavigate('Publishing')}>Review</button></li>)}</ul>:
+          <Empty>No scheduled, queued or failed publishing records.</Empty>}
+      </Panel>
+      <Panel title="Connected data freshness"><h3>Analytics</h3>{overview.data.latestSnapshot?<p>{overview.data.latestSnapshot.source_label} · {overview.data.latestSnapshot.status} · collected {formatLocal(overview.data.latestSnapshot.collected_at,client.timezone)} · period {overview.data.latestSnapshot.period_start} to {overview.data.latestSnapshot.period_end}</p>:
+        <Empty>No analytics snapshots are saved. Unconnected sources are not shown as zero.</Empty>}<button type="button" onClick={()=>onNavigate('Analytics')}>Open analytics</button>
+        <h3>Integrations</h3>{overview.data.connections.length?<ul>{overview.data.connections.map(connection=><li key={connection.id}>{connection.provider}: {connection.status.replaceAll('_',' ')} · {connection.health}</li>)}</ul>:
+          <Empty>No integration accounts have been connected.</Empty>}<button type="button" onClick={()=>onNavigate('Integrations')}>Manage integrations</button>
+      </Panel>
+    </div><div className="button-row"><button type="button" onClick={()=>onNavigate('Finance')}>Review finance and attribution</button>
+      <button type="button" onClick={()=>onNavigate('Reports')}>Open saved reports</button><button type="button" onClick={()=>onNavigate('AI Studio')}>Open AI studio</button></div></>}
     <ContentList db={db} client={client} onOpen={onOpen} />
   </div>
 }

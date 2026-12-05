@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Persisted Command Center overview
+
+- Replaced the four-card placeholder with client-filtered live counts for campaigns, content, approvals, private assets, scheduled publications, leads and overdue follow-ups.
+- Added actual pending approvals, publication queue statuses, latest analytics source/freshness and integration health states with direct navigation to the corresponding workflows.
+- Empty states distinguish no saved measurements or connections from zero performance. Database-backed Command Center behavior remains unverified while local WSL access is denied.
+
 ## 2026-12-05 · Evidence-linked AI analytics recommendations
 
 - Added performance analysis, strategy recommendation and experiment suggestion tasks over persisted client analytics observations and missing-metric disclosures.

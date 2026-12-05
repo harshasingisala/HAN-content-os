@@ -60,8 +60,18 @@ test('all adapters reject schema-invalid output, classify provider limits and re
 })
 
 test('versioned prompt catalog includes distinct client-safe tasks',()=>{
-  assert.deepEqual(Object.keys(aiPrompts),['caption','adaptation','audit'])
+  assert.deepEqual(Object.keys(aiPrompts),['caption','adaptation','audit','analysis','strategy','experiment'])
   assert.ok(Object.values(aiPrompts).every(prompt=>/^\w+\.v\d+$/.test(prompt.version)))
+})
+
+test('analytics recommendation schema requires cited evidence and bounded confidence',async()=>{
+  const modelOutput={summary:'Measured trend',insights:[],recommendations:[{action:'Test one variation',rationale:'Evidence suggests a change worth testing.',
+    evidence_ids:['123e4567-e89b-42d3-a456-426614174000'],confidence:'low',success_measure:'Compare future impressions'}],caveats:[]}
+  const adapter=openAiAdapter('fixture',async()=>Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(modelOutput)}]}]}))
+  await adapter.generate({...request,outputSchema:aiPrompts.analysis.schema})
+  const invalid={...modelOutput,recommendations:[{...modelOutput.recommendations[0],evidence_ids:[],confidence:'certain'}]}
+  const bad=openAiAdapter('fixture',async()=>Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(invalid)}]}]}))
+  await assert.rejects(()=>bad.generate({...request,outputSchema:aiPrompts.analysis.schema}),error=>error instanceof AiProviderError&&error.status==='invalid_response')
 })
 
 test('AI provider costs use explicit decimal rates and never coerce money to floating point',()=>{

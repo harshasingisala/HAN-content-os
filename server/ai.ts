@@ -38,6 +38,7 @@ function parseJson(text: string): unknown {
   catch { throw new AiProviderError('invalid_response') }
 }
 function matchesSchema(value: unknown, schema: Record<string,unknown>): boolean {
+  if(Array.isArray(schema.enum)&&!schema.enum.includes(value))return false
   if (schema.type === 'object') {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
     const object=value as Record<string,unknown>
@@ -47,7 +48,8 @@ function matchesSchema(value: unknown, schema: Record<string,unknown>): boolean 
     if(schema.additionalProperties===false&&Object.keys(object).some(key=>!(key in properties)))return false
     return Object.entries(object).every(([key,item])=>!(key in properties)||typeof properties[key]!=='object'||properties[key]===null||matchesSchema(item,properties[key] as Record<string,unknown>))
   }
-  if(schema.type==='array')return Array.isArray(value)&&(schema.items===undefined||typeof schema.items!=='object'||schema.items===null||value.every(item=>matchesSchema(item,schema.items as Record<string,unknown>)))
+  if(schema.type==='array')return Array.isArray(value)&&value.length>=Number(schema.minItems??0)&&value.length<=Number(schema.maxItems??Number.MAX_SAFE_INTEGER)&&
+    (schema.items===undefined||typeof schema.items!=='object'||schema.items===null||value.every(item=>matchesSchema(item,schema.items as Record<string,unknown>)))
   if(schema.type==='string')return typeof value==='string'
   if(schema.type==='number')return typeof value==='number'&&Number.isFinite(value)
   if(schema.type==='integer')return typeof value==='number'&&Number.isSafeInteger(value)
@@ -147,6 +149,12 @@ export const aiPrompts = {
     schema:{type:'object',additionalProperties:false,properties:{adapted_copy:{type:'string'},changes:{type:'array',items:{type:'string'}},review_notes:{type:'array',items:{type:'string'}}},required:['adapted_copy','changes','review_notes']} },
   audit: { version:'audit.v1', system:'Audit supplied content against the supplied brand rules. Cite evidence from those inputs and return JSON only.',
     schema:{type:'object',additionalProperties:false,properties:{findings:{type:'array',items:{type:'object',properties:{severity:{type:'string'},evidence:{type:'string'},recommendation:{type:'string'}},required:['severity','evidence','recommendation'],additionalProperties:false}},summary:{type:'string'}},required:['findings','summary']} },
+  analysis: { version:'analysis.v1', system:'Analyze only the supplied measured analytics observations. Distinguish observation from hypothesis. Do not claim causation, invent benchmarks, or treat missing values as zero. Cite every insight and recommendation with supplied observation UUIDs. Return JSON only.',
+    schema:{type:'object',additionalProperties:false,properties:{summary:{type:'string'},insights:{type:'array',items:{type:'object',additionalProperties:false,properties:{observation:{type:'string'},evidence_ids:{type:'array',items:{type:'string'},minItems:1,maxItems:10},limitation:{type:'string'}},required:['observation','evidence_ids','limitation']}},recommendations:{type:'array',minItems:1,maxItems:8,items:{type:'object',additionalProperties:false,properties:{action:{type:'string'},rationale:{type:'string'},evidence_ids:{type:'array',items:{type:'string'},minItems:1,maxItems:10},confidence:{type:'string',enum:['low','medium','high']},success_measure:{type:'string'}},required:['action','rationale','evidence_ids','confidence','success_measure']}},caveats:{type:'array',items:{type:'string'}}},required:['summary','insights','recommendations','caveats']} },
+  strategy: { version:'strategy.v1', system:'Develop a cautious strategy recommendation from the supplied client measurements only. Cite every recommendation with measured observation UUIDs. Separate facts from hypotheses, disclose sample and data limits, and never assert causality or fabricate benchmarks. Return JSON only.',
+    schema:{type:'object',additionalProperties:false,properties:{summary:{type:'string'},insights:{type:'array',items:{type:'object',additionalProperties:false,properties:{observation:{type:'string'},evidence_ids:{type:'array',items:{type:'string'},minItems:1,maxItems:10},limitation:{type:'string'}},required:['observation','evidence_ids','limitation']}},recommendations:{type:'array',minItems:1,maxItems:8,items:{type:'object',additionalProperties:false,properties:{action:{type:'string'},rationale:{type:'string'},evidence_ids:{type:'array',items:{type:'string'},minItems:1,maxItems:10},confidence:{type:'string',enum:['low','medium','high']},success_measure:{type:'string'}},required:['action','rationale','evidence_ids','confidence','success_measure']}},caveats:{type:'array',items:{type:'string'}}},required:['summary','insights','recommendations','caveats']} },
+  experiment: { version:'experiment.v1', system:'Suggest a measurable experiment based only on supplied observations. Cite supplied evidence UUIDs; state one change, a success measure and a limitation. Do not predict guaranteed results or claim causal proof. Return JSON only.',
+    schema:{type:'object',additionalProperties:false,properties:{summary:{type:'string'},insights:{type:'array',items:{type:'object',additionalProperties:false,properties:{observation:{type:'string'},evidence_ids:{type:'array',items:{type:'string'},minItems:1,maxItems:10},limitation:{type:'string'}},required:['observation','evidence_ids','limitation']}},recommendations:{type:'array',minItems:1,maxItems:8,items:{type:'object',additionalProperties:false,properties:{action:{type:'string'},rationale:{type:'string'},evidence_ids:{type:'array',items:{type:'string'},minItems:1,maxItems:10},confidence:{type:'string',enum:['low','medium','high']},success_measure:{type:'string'}},required:['action','rationale','evidence_ids','confidence','success_measure']}},caveats:{type:'array',items:{type:'string'}}},required:['summary','insights','recommendations','caveats']} },
 } as const
 
 export function aiRegistry(keys: {openai?:string;gemini?:string;anthropic?:string}, transport = fetch) {

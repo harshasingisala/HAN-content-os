@@ -10,7 +10,7 @@ Unit tests cover exact six-decimal parsing/formatting, bounded CSV validation, e
 
 ## AI verification
 
-Mocked provider contract tests cover fixed official hosts, server-side authorization headers, provider-specific structured output requests, response parsing, normalized usage, rate-limit classification, explicit-key requirements, JSON Schema checks and exact configured-rate cost arithmetic. A local database integration test covers scoped persisted drafts, pending review, accept/reject transitions, audit event persistence and cross-tenant denial. That database test has not run because WSL access is denied; the AI migration is unapplied. No live AI keys were configured or real model calls made.
+Mocked provider contract tests cover fixed official hosts, server-side authorization headers, provider-specific structured output requests, response parsing, normalized usage, rate-limit classification, explicit-key requirements, JSON Schema checks and exact configured-rate cost arithmetic. Citation unit tests reject missing or out-of-scope observation IDs. Local database integration contracts cover scoped persisted drafts, pending review, accept/reject transitions, audit persistence, exact analytics observation links and cross-tenant denial. Those database tests have not run because WSL access is denied; AI and evidence migrations are unapplied. No live AI keys were configured or real model calls made.
 
 ## Report verification
 

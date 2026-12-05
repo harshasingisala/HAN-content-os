@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 · Evidence-linked AI analytics recommendations
+
+- Added performance analysis, strategy recommendation and experiment suggestion tasks over persisted client analytics observations and missing-metric disclosures.
+- Validated all model citations against the fetched client evidence set, persisted immutable observation links and exposed source/freshness details to human reviewers.
+- Added an AI analysis RPC that verifies tenant scope and every referenced observation before recording a pending review draft.
+- Added citation validation unit and isolated database contract tests. AI analysis remains awaiting provider configuration; database integration remains blocked by local WSL access.
+
 ## 2026-12-05 · Signed website lead intake
 
 - Added tenant/campaign-scoped HMAC key management with one-time secret display and audited revocation; only the derived digest is stored.

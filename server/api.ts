@@ -8,6 +8,7 @@ import { DriveError } from './drive.ts'
 import { driveImportRequest, readDriveImage } from './drive-import.ts'
 import { aiPrompts, AiProviderError, exactTokenCostUsd, sumExactUsd, type AiProvider } from './ai.ts'
 import { verifyWebhookEndpoint } from './webhooks.ts'
+import { citedObservationIds } from '../src/lib/ai-evidence.ts'
 
 const scopeSchema = z.object({ organizationId: z.uuid(), clientId: z.uuid() })
 const createConnection = scopeSchema.extend({ connectionId: z.uuid(), provider: providerName, label: z.string().trim().min(1).max(120) }).strict()
@@ -71,7 +72,8 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
       }
       const assetRoute = parts[1] === 'assets' && parts[3] === 'verify' && parts.length === 4 && request.method === 'POST'
       const aiRoute = parts[1] === 'ai' && parts[2] === 'generate' && parts.length === 3 && request.method === 'POST'
-      if (parts[0] !== 'api' || (parts[1] !== 'integrations' && !assetRoute && !aiRoute) || parts.length > 4) {
+      const aiAnalysisRoute=parts[1]==='ai'&&parts[2]==='analyze'&&parts.length===3&&request.method==='POST'
+      if (parts[0] !== 'api' || (parts[1] !== 'integrations' && !assetRoute && !aiRoute && !aiAnalysisRoute) || parts.length > 4) {
         throw new HttpError(404, 'Route not found')
       }
       const token = request.headers.authorization?.match(/^Bearer ([^\s]+)$/i)?.[1]
@@ -83,7 +85,7 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
       const identity = await db.auth.getUser(token)
       if (identity.error || !identity.data.user) throw new HttpError(401, 'Session unavailable')
 
-      const body = request.method === 'POST' ? await readBody(request,aiRoute?25000:8192) : undefined
+      const body = request.method === 'POST' ? await readBody(request,aiRoute||aiAnalysisRoute?25000:8192) : undefined
       const scope = scopeSchema.parse(body ?? Object.fromEntries(url.searchParams))
       const owned = await db.from('clients').select('id').eq('organization_id', scope.organizationId)
         .eq('id', scope.clientId).maybeSingle()
@@ -115,6 +117,59 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
         json(response,201,{id:generationId,task:input.task,promptVersion:task.version,provider:input.provider,model,usage:generation.usage,
           output:generation.structured,estimatedCost:inputCost===null||outputCost===null?null:{currency:'USD',input:inputCost,output:outputCost,
             total:sumExactUsd(inputCost,outputCost)},reviewStatus:'pending'})
+        return
+      }
+
+      if(aiAnalysisRoute){
+        if(!ai)throw new HttpError(503,'Live AI analysis is awaiting server configuration')
+        const input=z.object({organizationId:z.uuid(),clientId:z.uuid(),provider:z.enum(['openai','gemini','anthropic']),
+          task:z.enum(['analysis','strategy','experiment']),periodFrom:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          periodTo:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)}).strict().parse(body)
+        const fromTime=Date.parse(input.periodFrom+'T00:00:00Z'),toTime=Date.parse(input.periodTo+'T00:00:00Z')
+        if(!Number.isFinite(fromTime)||!Number.isFinite(toTime)||new Date(fromTime).toISOString().slice(0,10)!==input.periodFrom||
+          new Date(toTime).toISOString().slice(0,10)!==input.periodTo||input.periodFrom>input.periodTo||toTime-fromTime>366*86400000)
+          throw new HttpError(400,'Choose a valid analytics window up to 366 days.')
+        const adapter=ai.adapters.get(input.provider),model=ai.models[input.provider]
+        if(!adapter||!model)throw new HttpError(503,`${input.provider} live AI execution is awaiting configuration`)
+        const claims=await db.auth.getClaims(token)
+        if(claims.error||claims.data?.claims.sub!==identity.data.user.id)throw new HttpError(401,'Session unavailable')
+        const observations=await db.from('analytics_observations').select('id,snapshot_id,campaign_id,content_id,account_id,metric_code,metric_value,metric_period,currency_code,paid_type,observed_at')
+          .eq('organization_id',args.org).eq('client_id',args.client).gte('metric_period',input.periodFrom).lte('metric_period',input.periodTo)
+          .order('metric_period').order('id').limit(121)
+        if(observations.error)throw new HttpError(503,'Saved analytics evidence is unavailable')
+        if(observations.data.length>120)throw new HttpError(413,'Choose a narrower date range; analysis is limited to 120 observations.')
+        if(!observations.data.length)throw new HttpError(409,'No persisted analytics observations exist for this period. Missing data is not treated as zero.')
+        const snapshotIds=[...new Set(observations.data.map(row=>row.snapshot_id))]
+        const [snapshots,gaps]=await Promise.all([
+          db.from('analytics_snapshots').select('id,source,source_label,status,collected_at').eq('organization_id',args.org).eq('client_id',args.client).in('id',snapshotIds),
+          db.from('analytics_metric_gaps').select('snapshot_id,metric_code,reason,detail').eq('organization_id',args.org).eq('client_id',args.client).in('snapshot_id',snapshotIds).limit(300),
+        ])
+        if(snapshots.error||gaps.error)throw new HttpError(503,'Analytics evidence context is unavailable')
+        const snapshotMap=new Map(snapshots.data.map(row=>[row.id,row]))
+        const evidence=observations.data.map(row=>{const snapshot=snapshotMap.get(row.snapshot_id)
+          if(!snapshot)throw new HttpError(409,'An analytics observation lost its source snapshot; analysis was not saved.')
+          return {id:row.id,metric:row.metric_code,value:row.metric_value,currency:row.currency_code,period:row.metric_period,
+            paidType:row.paid_type,source:snapshot.source,sourceLabel:snapshot.source_label,sourceStatus:snapshot.status,
+            collectedAt:snapshot.collected_at,campaignId:row.campaign_id,contentId:row.content_id,accountId:row.account_id}})
+        const gapDisclosures=[...new Map(gaps.data.map(row=>[row.metric_code+':'+row.reason,{metric:row.metric_code,reason:row.reason}])).values()].slice(0,80)
+        const task=aiPrompts[input.task],prompt=`Analysis type: ${input.task}\nClient-local analytics period: ${input.periodFrom} through ${input.periodTo}\n\nPersisted observations (the id field is the only citation identifier you may use):\n${JSON.stringify(evidence)}\n\nKnown missing metric disclosures from the same source snapshots (these are not zero-valued observations):\n${JSON.stringify(gapDisclosures)}\n\nReturn insights and recommendations grounded only in the supplied records. Every item must cite one or more observation IDs. Do not infer causation, make up baselines, compare unrelated currencies, or state guaranteed outcomes.`
+        if(new TextEncoder().encode(prompt).length>28000)throw new HttpError(413,'Choose a narrower analytics window; the evidence exceeds the provider context limit.')
+        const generated=await adapter.generate({model,system:task.system,prompt,outputSchema:task.schema,signal:AbortSignal.timeout(45000)})
+        const output=z.object({summary:z.string(),insights:z.array(z.object({observation:z.string(),evidence_ids:z.array(z.uuid()).min(1).max(10),limitation:z.string()})),
+          recommendations:z.array(z.object({action:z.string(),rationale:z.string(),evidence_ids:z.array(z.uuid()).min(1).max(10),
+            confidence:z.enum(['low','medium','high']),success_measure:z.string()})).min(1).max(8),caveats:z.array(z.string())}).strict().parse(generated.structured)
+        let evidenceIds:string[]
+        try{evidenceIds=citedObservationIds(output,evidence.map(row=>row.id))}catch{throw new HttpError(502,'AI response cited analytics records outside the supplied evidence set.')}
+        const generationId=z.uuid().parse(crypto.randomUUID()),rates=ai.rates?.[input.provider]
+        const inputCost=rates&&generated.usage.inputTokens!==null?exactTokenCostUsd(generated.usage.inputTokens,rates.input):null
+        const outputCost=rates&&generated.usage.outputTokens!==null?exactTokenCostUsd(generated.usage.outputTokens,rates.output):null
+        const stored=await db.rpc('record_ai_analysis',{...args,generation:generationId,task_name:input.task,prompt_rev:task.version,
+          selected_provider:input.provider,selected_model:model,input_count:generated.usage.inputTokens,output_count:generated.usage.outputTokens,
+          input_cost:inputCost,output_cost:outputCost,result:output,evidence_ids:evidenceIds})
+        if(stored.error)throw stored.error
+        json(response,201,{id:generationId,task:input.task,promptVersion:task.version,provider:input.provider,model,usage:generated.usage,
+          output,evidence:evidence.filter(row=>evidenceIds.includes(row.id)),estimatedCost:inputCost===null||outputCost===null?null:{currency:'USD',
+            input:inputCost,output:outputCost,total:sumExactUsd(inputCost,outputCost)},reviewStatus:'pending'})
         return
       }
 

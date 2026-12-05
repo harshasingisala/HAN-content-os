@@ -2,17 +2,23 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { z } from 'zod'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
+import { data } from '../lib/api'
 import type { Db } from '../lib/api'
-import type { AiGeneration, Client } from '../lib/database'
+import type { AiGeneration, AnalyticsObservation, AnalyticsSnapshot, Client } from '../lib/database'
+import { todayInTimezone } from '../lib/domain'
 
-const generated=z.object({id:z.uuid(),task:z.enum(['caption','adaptation','audit']),promptVersion:z.string(),provider:z.enum(['openai','gemini','anthropic']),
+const generated=z.object({id:z.uuid(),task:z.enum(['caption','adaptation','audit','analysis','strategy','experiment']),promptVersion:z.string(),provider:z.enum(['openai','gemini','anthropic']),
   model:z.string(),usage:z.object({inputTokens:z.number().nullable(),outputTokens:z.number().nullable(),totalTokens:z.number().nullable()}),output:z.record(z.string(),z.unknown()),
+  evidence:z.array(z.object({id:z.uuid(),metric:z.string(),value:z.union([z.number(),z.string()]),currency:z.string().nullable(),period:z.string(),paidType:z.string(),
+    source:z.string(),sourceLabel:z.string(),sourceStatus:z.string(),collectedAt:z.string(),campaignId:z.string().nullable(),contentId:z.string().nullable(),accountId:z.string().nullable()})).optional(),
   estimatedCost:z.object({currency:z.literal('USD'),input:z.string(),output:z.string(),total:z.string()}).nullable(),reviewStatus:z.literal('pending')})
-const taskLabel={caption:'Caption assistance',adaptation:'Platform adaptation',audit:'Content audit'}
+const taskLabel={caption:'Caption assistance',adaptation:'Platform adaptation',audit:'Content audit',analysis:'Performance analysis',
+  strategy:'Strategy recommendations',experiment:'Experiment suggestions'}
 const providerLabel={openai:'OpenAI',gemini:'Gemini',anthropic:'Claude'}
 
 export function AIStudio({db,client}:{db:Db;client:Client}) {
   const cache=useQueryClient(),scope={organizationId:client.organization_id,clientId:client.id}
+  const today=todayInTimezone(client.timezone),[taskChoice,setTaskChoice]=useState('caption')
   const [failure,setFailure]=useState<unknown>(null),[busy,setBusy]=useState(false),[draft,setDraft]=useState<z.infer<typeof generated>|null>(null)
   const generations=useQuery({queryKey:['ai-generations',client.id],queryFn:async()=>{
     const result=await db.from('ai_generations').select('*').eq('organization_id',scope.organizationId).eq('client_id',client.id)
@@ -20,14 +26,28 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
     if(result.error)throw result.error
     return result.data as AiGeneration[]
   }})
+  const draftEvidence=useQuery({queryKey:['ai-generation-evidence',client.id,draft?.id],enabled:Boolean(draft&&['analysis','strategy','experiment'].includes(draft.task)&&!draft.evidence),queryFn:async()=>{
+    const refs=data(await db.from('ai_generation_evidence').select('observation_id').eq('organization_id',scope.organizationId).eq('client_id',client.id).eq('generation_id',draft!.id))
+    if(!refs.length)return []
+    const rows=data(await db.from('analytics_observations').select('*').eq('organization_id',scope.organizationId).eq('client_id',client.id)
+      .in('id',refs.map(row=>row.observation_id))) as AnalyticsObservation[]
+    const snapshots=data(await db.from('analytics_snapshots').select('id,source,source_label,status,collected_at').eq('organization_id',scope.organizationId)
+      .eq('client_id',client.id).in('id',[...new Set(rows.map(row=>row.snapshot_id))])) as Pick<AnalyticsSnapshot,'id'|'source'|'source_label'|'status'|'collected_at'>[]
+    return rows.map(row=>({...row,snapshot:snapshots.find(snapshot=>snapshot.id===row.snapshot_id)}))
+  }})
+  const citedRows=draft?.evidence?.length?draft.evidence:(draftEvidence.data??[]).map(row=>({id:row.id,metric:row.metric_code,value:row.metric_value,
+    currency:row.currency_code,period:row.metric_period,paidType:row.paid_type,source:row.snapshot?.source??'unknown',
+    sourceLabel:row.snapshot?.source_label??'source unavailable',sourceStatus:row.snapshot?.status??'unknown',
+    collectedAt:row.snapshot?.collected_at??'',campaignId:row.campaign_id,contentId:row.content_id,accountId:row.account_id}))
   async function generate(form:FormData) {
     setBusy(true);setFailure(null);setDraft(null)
     try {
       const session=await db.auth.getSession()
       if(session.error||!session.data.session)throw new Error('Sign in again to use the AI studio.')
-      const response=await fetch('http://127.0.0.1:8787/api/ai/generate',{method:'POST',redirect:'error',headers:{authorization:'Bearer '+session.data.session.access_token,
-        'content-type':'application/json'},body:JSON.stringify({...scope,provider:value(form,'provider'),task:value(form,'task'),platform:value(form,'platform'),
-          brandContext:value(form,'brand_context'),brief:value(form,'brief')})})
+      const selectedTask=value(form,'task'),analysis=['analysis','strategy','experiment'].includes(selectedTask)
+      const response=await fetch(`http://127.0.0.1:8787/api/ai/${analysis?'analyze':'generate'}`,{method:'POST',redirect:'error',headers:{authorization:'Bearer '+session.data.session.access_token,
+        'content-type':'application/json'},body:JSON.stringify(analysis?{...scope,provider:value(form,'provider'),task:selectedTask,periodFrom:value(form,'period_from'),periodTo:value(form,'period_to')}:
+          {...scope,provider:value(form,'provider'),task:selectedTask,platform:value(form,'platform'),brandContext:value(form,'brand_context'),brief:value(form,'brief')})})
       const body=await response.json() as unknown
       if(!response.ok)throw new Error(typeof body==='object'&&body!==null&&'error'in body?String(body.error):`AI request failed (${response.status}).`)
       setDraft(generated.parse(body));await generations.refetch()
@@ -45,14 +65,18 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
     <p>Generated drafts are stored in this client workspace and require a human review decision. Use only material this team is authorized to send to the selected provider. No provider key is stored in the browser.</p>
     <ActionForm label={busy?'Generating…':'Generate review draft'} reset={false} onSave={generate}>
       <label>Provider<select name="provider" defaultValue="openai">{Object.entries(providerLabel).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
-      <label>Task<select name="task" defaultValue="caption">{Object.entries(taskLabel).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
-      <label>Platform<input name="platform" maxLength={80} placeholder="Instagram, LinkedIn…" /></label>
-      <label>Brand context and guidelines<textarea name="brand_context" maxLength={8000} rows={5} placeholder="Voice, audience, approved claims, forbidden claims" /></label>
-      <label>Brief and source material<textarea name="brief" required maxLength={12000} rows={6} placeholder="Describe the content task and provide source material" /></label>
+      <label>Task<select name="task" value={taskChoice} onChange={event=>setTaskChoice(event.target.value)}>{Object.entries(taskLabel).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
+      {['analysis','strategy','experiment'].includes(taskChoice)?<div className="button-row"><label>Analytics from<input name="period_from" type="date" defaultValue={today} required /></label>
+        <label>Analytics through<input name="period_to" type="date" defaultValue={today} required /></label></div>:<>
+        <label>Platform<input name="platform" maxLength={80} placeholder="Instagram, LinkedIn…" /></label>
+        <label>Brand context and guidelines<textarea name="brand_context" maxLength={8000} rows={5} placeholder="Voice, audience, approved claims, forbidden claims" /></label>
+        <label>Brief and source material<textarea name="brief" required maxLength={12000} rows={6} placeholder="Describe the content task and provide source material" /></label></>}
     </ActionForm><Notice error={failure} />
     {draft&&<section className="stack" aria-label="AI draft awaiting review"><h3>{taskLabel[draft.task]} · {providerLabel[draft.provider]} · {draft.model}</h3>
       <p>Prompt {draft.promptVersion} · {draft.usage.inputTokens??'input usage unavailable'} input / {draft.usage.outputTokens??'output usage unavailable'} output tokens · {draft.estimatedCost?`Estimated ${draft.estimatedCost.currency} ${draft.estimatedCost.total}`:'Cost unknown (usage or provider rates unavailable)'} · Pending human review</p>
       <pre className="ai-output">{JSON.stringify(draft.output,null,2)}</pre>
+      {!!citedRows.length&&<section><h4>Persisted source observations cited</h4><ul>{citedRows.map(row=><li key={row.id}><strong>{row.metric}</strong>: {row.value}{row.currency?` ${row.currency}`:''} · {row.period} · {row.paidType} · {row.sourceLabel} · {row.sourceStatus} · observed {row.collectedAt||'time unavailable'} · observation <code>{row.id}</code></li>)}</ul></section>}
+      {draftEvidence.isPending&&<p role="status">Loading cited observations…</p>}<Notice error={draftEvidence.error}/>
       <div className="button-row"><button className="primary" type="button" onClick={()=>void review(draft.id,'accepted')}>Accept draft</button>
         <button type="button" onClick={()=>void review(draft.id,'rejected')}>Reject draft</button></div>
     </section>}

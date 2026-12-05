@@ -141,5 +141,6 @@ Tests create unique synthetic data and leave it in this isolated development env
 ## CRM-to-revenue reporting increment
 
 - Added a database integration contract covering a converted campaign lead, exact-decimal sales and campaign cost, last-touch allocations, explicit unattributed sales, client-safe report snapshot content, and cross-tenant report/export denial. Added a browser workflow from lead assignment through sale/cost entry, attribution, conversion, Command Center and campaign report.
-- Both database integration and Chromium checks remain pending because WSL returns `Wsl/E_ACCESSDENIED`; migration `20261205190000_mega_phase2_revenue_intelligence_reports.sql` has not been applied to any database.
+- Added content-level persistence to the existing attribution allocation model using each lead touchpoint's UTM content label. The integration contract asserts the exact content allocation; the browser workflow checks the report section. Campaign-only cost records are not used to infer content-level ROI.
+- Database integration and Chromium checks remain pending because WSL returns `Wsl/E_ACCESSDENIED`; migrations `20261205190000_mega_phase2_revenue_intelligence_reports.sql` and `20261205200000_mega_phase2_content_attribution.sql` have not been applied to any database.
 - `npm run lint`, `npm run typecheck`, `npm test` (46 tests), `npm run build`, `node --check` for the integration/browser tests and `git diff --check` pass. Build retains existing dependency annotation and bundle-size warnings. No hosted database changes or provider requests were made.

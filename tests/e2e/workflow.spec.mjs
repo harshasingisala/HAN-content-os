@@ -121,6 +121,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await expect(page.getByRole('heading', { name: 'Lead conversion' })).toBeVisible()
     await expect(page.getByText('Browser campaign', { exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Campaign return on marketing cost' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Content attribution' })).toBeVisible()
     await expect(page.getByText('400.00%', { exact: true })).toBeVisible()
   }
   await openPage('Calendar')

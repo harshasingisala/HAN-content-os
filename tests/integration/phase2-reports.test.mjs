@@ -29,7 +29,7 @@ test('reports snapshot actual scoped records and audit CSV/PDF exports',async()=
     const id=expectData(await owner.rpc('create_report_snapshot',{...scope,report:randomUUID(),report_kind:'client_safe',period_from:from,period_to:to}))
     const row=expectData(await owner.from('report_snapshots').select('data,client_timezone').eq('id',id).single())
     assert.equal(row.client_timezone,'Asia/Kolkata')
-    assert.equal(row.data.schema_version,2)
+    assert.equal(row.data.schema_version,3)
     assert.equal(row.data.finance.find(item=>item.currency_code==='INR').gross_sales,'16.000001')
     assert.deepEqual(row.data.analytics,[])
     assert.equal(row.data.attribution_run_id,attributionRun)
@@ -37,6 +37,8 @@ test('reports snapshot actual scoped records and audit CSV/PDF exports',async()=
     assert.deepEqual(row.data.campaign_roi,[{campaign_id:campaign,campaign_name:'Report campaign',currency_code:'INR',attributed_revenue:'12.000001',
       marketing_cost:'3.000000',attributed_transactions:1,roi_percent:'300.00'}])
     assert.ok(row.data.attribution.some(item=>item.unattributed&&item.allocated_revenue==='4.000000'))
+    assert.ok(row.data.content_attribution.some(item=>item.campaign_id===campaign&&item.utm_content==='launch-message'
+      &&item.allocated_revenue==='12.000001'&&item.unattributed===false))
     assert.ok((await outsider.rpc('create_report_snapshot',{...scope,report:randomUUID(),report_kind:'internal',period_from:from,period_to:to})).error)
     assert.ok((await outsider.rpc('record_report_export',{...scope,report:id,format:'csv'})).error)
     expectData(await owner.rpc('record_report_export',{...scope,report:id,format:'pdf'}))

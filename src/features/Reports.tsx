@@ -13,7 +13,9 @@ const reportData=z.object({schema_version:z.number(),period:z.object({start:z.st
   attribution_model:z.string().nullable(),disclosures:z.array(z.string()),
   lead_funnel:z.array(z.object({campaign_id:z.string().nullable(),campaign_name:z.string(),lead_count:z.number(),converted_count:z.number(),conversion_rate_percent:z.string().nullable()})).optional(),
   campaign_roi:z.array(z.object({campaign_id:z.string(),campaign_name:z.string(),currency_code:z.string(),attributed_revenue:z.string().nullable(),
-    marketing_cost:z.string(),attributed_transactions:z.number(),roi_percent:z.string().nullable()})).optional()})
+    marketing_cost:z.string(),attributed_transactions:z.number(),roi_percent:z.string().nullable()})).optional(),
+  content_attribution:z.array(z.object({campaign_id:z.string().nullable(),campaign_name:z.string(),utm_content:z.string().nullable(),content_label:z.string(),
+    currency_code:z.string(),unattributed:z.boolean(),allocated_revenue:z.string(),transaction_count:z.number()})).optional()})
 const thisMonth=(timezone:string)=>{
   const values=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
   const part=(type:Intl.DateTimeFormatPartTypes)=>values.find(item=>item.type===type)?.value??''
@@ -90,6 +92,11 @@ export function Reports({db,client}:{db:Db;client:Client}) {
             <td>{row.attributed_revenue===null?'Not calculated':formatExactMoney(row.attributed_revenue,row.currency_code)}</td><td>{formatExactMoney(row.marketing_cost,row.currency_code)}</td>
             <td>{row.roi_percent===null?'Not calculated':`${row.roi_percent}%`}</td><td>{row.attributed_transactions}</td></tr>)}</tbody></table></div>
           :<Empty>No campaign-tagged marketing costs or attributed campaign sales exist for this period.</Empty>}</section>
+      <section><h3>Content attribution</h3><p>Revenue is grouped by saved UTM content labels. Costs are only tagged at campaign level, so content-level ROI is not calculated.</p>
+        {parsed.data.content_attribution===undefined?<p>This older snapshot predates content attribution.</p>:parsed.data.content_attribution.length?<div className="table-wrap"><table><thead><tr><th>Campaign</th><th>Content label</th><th>Currency</th><th>Allocated client revenue</th><th>Transactions</th></tr></thead><tbody>
+          {parsed.data.content_attribution.map((row,index)=><tr key={index}><td>{row.unattributed?'Unattributed':row.campaign_name}</td><td>{row.content_label}</td>
+            <td>{row.currency_code}</td><td>{formatExactMoney(row.allocated_revenue,row.currency_code)}</td><td>{row.transaction_count}</td></tr>)}</tbody></table></div>
+          :<Empty>No content-level allocations are recorded for the selected attribution run.</Empty>}</section>
       <section><h3>Modeled revenue attribution</h3><p>{parsed.data.attribution_run_id?`Calculation ${parsed.data.attribution_run_id} · ${parsed.data.attribution_model}`:'Not calculated for an overlapping period.'}</p>
         {parsed.data.attribution.length?<div className="table-wrap"><table><thead><tr><th>Campaign</th><th>Currency</th><th>Allocated revenue</th><th>Transactions</th></tr></thead><tbody>
           {parsed.data.attribution.map((row,index)=><tr key={index}><td>{row.unattributed?'Unattributed':String(row.campaign_id??'Touchpoint without campaign')}</td>

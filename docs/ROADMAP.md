@@ -8,7 +8,7 @@ Mega Phase 2 covers milestones 2–5 as one product milestone. The local impleme
 | 1. Secure calendar workflow | Local implementation and recovery verified. Hosted staging requires a separately approved target and release verification. |
 | 2. Operational breadth | Build on stable content and asset IDs. Add Drive, resumable upload, asset versions, production board, notifications, search, tenant export and manual publishing tracker. |
 | 3. Publishing and analytics | Requires approved account and scopes, durable jobs, media preparation and retry controls. Ship one adapter and historical, source-labeled snapshots. |
-| 4. CRM and revenue | Implemented locally: manual/imported leads, duplicate review, assignments and history, campaign/UTM touchpoints, exact client ledger, versioned attribution, explicit unattributed revenue, campaign ROI and lead conversion reporting. Disposable database verification, import/reconciliation upgrade paths and browser workflow remain release gates. |
+| 4. CRM and revenue | Implemented locally: manual/imported leads, duplicate review, assignments and history, campaign/UTM touchpoints, exact client ledger, versioned campaign/content attribution, explicit unattributed revenue, campaign ROI and lead conversion reporting. Disposable database verification, import/reconciliation upgrade paths and browser workflow remain release gates. Content ROI awaits content-level cost records. |
 | 5. Intelligence and scale | Requires sufficient measured data and reviewed AI terms. Add benchmarks, AI audits, scheduled client reports and broader recovery/portability drills. Reassess scale using observed load. |
 
 ## First vertical slice

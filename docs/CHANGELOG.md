@@ -7,6 +7,12 @@
 - Command Center now shows converted leads and current-month client sales, costs and attributed/unattributed amounts from persisted ledger summaries. CRM lead details now show attribution touchpoints, UTMs, linked client transactions and assignment/stage history.
 - Migration `20261205190000_mega_phase2_revenue_intelligence_reports.sql` and its database/browser contracts await isolated database verification; no hosted database was changed.
 
+## 2026-12-05 · Content-level revenue attribution
+
+- New attribution runs now preserve the UTM content label on each exact-decimal allocation, in addition to its campaign. Historical allocation rows remain intact and are labeled as content not identified in new report views.
+- Report snapshots add content-level allocated revenue by currency and campaign. Content-level ROI stays unavailable because marketing costs are stored at campaign scope only.
+- Migration `20261205200000_mega_phase2_content_attribution.sql`, SQL execution and database/browser contracts await disposable database verification; no hosted database was changed.
+
 ## 2026-12-05 · Audited CRM lead assignment
 
 - Added a client-scoped directory of active owners and administrators with access to the selected workspace, and working lead assignment/unassignment controls.

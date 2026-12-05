@@ -1,6 +1,6 @@
 # Pending verification
 
-Updated 2026-12-05. This checklist separates isolated database verification from external authorization. No hosted migrations or provider requests were made for the CRM-to-revenue reporting increment.
+Updated 2026-12-05. This checklist separates isolated database verification from external authorization. No hosted migrations or provider requests were made for the CRM-to-revenue and content-attribution increments.
 
 ## Migrations awaiting isolated database verification
 
@@ -22,6 +22,7 @@ The latest explicitly recorded isolated migration verification is `2026120419033
 - `20261205170000_mega_phase2_publication_analytics.sql`
 - `20261205180000_mega_phase2_crm_assignments.sql`
 - `20261205190000_mega_phase2_revenue_intelligence_reports.sql`
+- `20261205200000_mega_phase2_content_attribution.sql`
 
 Current blocker: WSL returns `Wsl/E_ACCESSDENIED`, so the isolated Supabase database runtime is unavailable. Do not apply this migration chain to the hosted Supabase project as a substitute.
 

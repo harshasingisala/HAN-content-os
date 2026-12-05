@@ -62,5 +62,13 @@ export function duplicateKey(email: string | null | undefined, phone: string | n
   return [email?.trim().toLowerCase() || '', phone?.replace(/[^+\d]/g, '') || ''].filter(Boolean).join('|')
 }
 
+export function matchingLeadContact(left: { email?: string | null; phone?: string | null }, right: { email?: string | null; phone?: string | null }) {
+  const leftEmail = left.email?.trim().toLowerCase()
+  const rightEmail = right.email?.trim().toLowerCase()
+  const leftPhone = left.phone?.replace(/[^+\d]/g, '')
+  const rightPhone = right.phone?.replace(/[^+\d]/g, '')
+  return Boolean((leftEmail && rightEmail && leftEmail === rightEmail) || (leftPhone && rightPhone && leftPhone === rightPhone))
+}
+
 export const intakeSchema = z.object({ name: z.string().trim().min(1).max(160), email: z.string().trim().email().max(320).optional(),
   phone: z.string().trim().min(3).max(40).optional() }).refine(value => Boolean(value.email || value.phone))

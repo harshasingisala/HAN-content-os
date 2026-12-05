@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, done, type Db } from '../lib/api'
-import { duplicateKey, parseLeadCsv, type LeadImportRow } from '../lib/crm'
+import { matchingLeadContact, parseLeadCsv, type LeadImportRow } from '../lib/crm'
 import { createCrmIntakeSecret } from '../lib/crm-intake'
 import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity, LeadDuplicateReview } from '../lib/database'
 import { qrSvg } from '../lib/qr'
@@ -36,18 +36,13 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
   const [importBatch, setImportBatch] = useState(() => crypto.randomUUID())
   const [importedCount, setImportedCount] = useState(0)
   const [newIntakeSecret,setNewIntakeSecret]=useState('')
-  const duplicateKeys = useMemo(() => new Set((leads.data ?? []).flatMap(row => [
-    row.email ? duplicateKey(row.email, null) : '', row.phone ? duplicateKey(null, row.phone) : '',
-  ].filter(Boolean))), [leads.data])
   const duplicateRows = useMemo(() => {
-    const seen = new Set<string>()
     return new Set(importRows.filter(row => {
-      const keys = [row.email ? duplicateKey(row.email, null) : '', row.phone ? duplicateKey(null, row.phone) : ''].filter(Boolean)
-      const found = keys.some(key => duplicateKeys.has(key) || seen.has(key))
-      keys.forEach(key => seen.add(key))
-      return found
+      const foundInSavedLeads = (leads.data ?? []).some(lead => matchingLeadContact(row, lead))
+      const foundEarlierInFile = importRows.some(previous => previous.row < row.row && !previous.issue && matchingLeadContact(row, previous))
+      return foundInSavedLeads || foundEarlierInFile
     }).map(row => row.row))
-  }, [importRows, duplicateKeys])
+  }, [importRows, leads.data])
   const detail = useQuery({ queryKey: ['crm-lead-detail', client.id, selected], enabled: Boolean(selected), queryFn: async () => {
     const [activities, history] = await Promise.all([
       db.from('lead_activities').select('*').eq('organization_id', scope.org).eq('client_id', client.id).eq('lead_id', selected)
@@ -128,6 +123,8 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
         </div></details>
       </ActionForm></Panel>
       <Panel title="Import leads from CSV"><p>Use columns: name, email, phone, company, source, campaign, utm_source, utm_medium, utm_campaign, utm_term, utm_content.</p>
+        {leads.isPending && <p role="status">Loading existing leads to check for possible matches…</p>}
+        {leads.isError && <div><Notice error={leads.error} /><button type="button" onClick={() => void leads.refetch()}>Retry lead check</button></div>}
         <label>CSV file<input type="file" accept=".csv,text/csv" onChange={async event => {
           setFailure(null); setImportRows([]); setIncludeDuplicates([])
           const file = event.currentTarget.files?.[0]
@@ -138,19 +135,19 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
           } catch (error) { setFailure(error) }
         }} /></label>
         {!!importedCount && <p className="notice success" role="status">{importedCount} leads imported atomically.</p>}
-        {!!importRows.length && <><p>{importRows.length} rows parsed. Potential matches require manual review. The server rechecks duplicates and imports the selected rows in one transaction.</p>
+        {!!importRows.length && <><p>{importRows.length} rows parsed. Review and include a possible duplicate to retain a link to its matching lead for follow-up review. The server verifies the match and imports selected rows atomically; ambiguous matches are rejected.</p>
           <div className="table-wrap"><table><thead><tr><th>Row</th><th>Lead</th><th>Review</th><th>Import</th></tr></thead><tbody>
             {importRows.map(row => { const duplicate = duplicateRows.has(row.row); return <tr key={row.row}><td>{row.row}</td><td>{row.name}<small>{row.email ?? row.phone}</small></td>
               <td>{row.issue ?? (duplicate ? 'Possible duplicate' : 'Ready')}</td><td>{!row.issue && duplicate && <label><input type="checkbox"
                 checked={includeDuplicates.includes(row.row)} onChange={() => setIncludeDuplicates(current => current.includes(row.row) ? current.filter(id => id !== row.row) : [...current,row.row])} /> Review and include</label>}
                 {!row.issue && !duplicate && 'Included'}</td></tr>})}
-          </tbody></table></div><button className="primary" type="button" disabled={importing || !importRows.some(row => !row.issue && (!duplicateRows.has(row.row) || includeDuplicates.includes(row.row)))}
+          </tbody></table></div><button className="primary" type="button" disabled={importing || leads.isPending || leads.isError || !importRows.some(row => !row.issue && (!duplicateRows.has(row.row) || includeDuplicates.includes(row.row)))}
             onClick={() => void importSelected()}>{importing ? 'Importing…' : 'Import reviewed rows'}</button></>}
         <Notice error={failure} />
       </Panel>
     </div>
-    <Notice error={stages.error} /><Notice error={leads.error} />
-    <Panel title="Duplicate lead review"><p>Website intake retains possible matches without merging or deleting either record. Each decision is recorded with reviewer and timestamp; a later review appends a new decision.</p>
+    <Notice error={stages.error} />
+    <Panel title="Duplicate lead review"><p>Website intake and reviewed CSV imports retain possible matches without merging or deleting either record. Each decision is recorded with reviewer and timestamp; a later review appends a new decision.</p>
       {leads.data?.filter(lead=>lead.duplicate_of).length ? <ul className="rows">{leads.data.filter(lead=>lead.duplicate_of).map(lead=>{
         const latest=duplicateReviews.data?.find(review=>review.candidate_lead_id===lead.id)
         const matched=leads.data?.find(item=>item.id===lead.duplicate_of)
@@ -160,7 +157,7 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
           <button type="button" onClick={async()=>{try{done(await db.rpc('crm_review_duplicate',{...scope,candidate:lead.id,decision:'same_person',note:''}));await duplicateReviews.refetch()}catch(error){setFailure(error)}}}>Same person</button>
           <button type="button" onClick={async()=>{try{done(await db.rpc('crm_review_duplicate',{...scope,candidate:lead.id,decision:'distinct_people',note:''}));await duplicateReviews.refetch()}catch(error){setFailure(error)}}}>Distinct people</button>
         </div></li>
-      })}</ul>:<Empty>No website-intake duplicate candidates are waiting for review.</Empty>}
+      })}</ul>:<Empty>No duplicate candidates are waiting for review.</Empty>}
       <Notice error={duplicateReviews.error}/>
     </Panel>
     <Panel title="Signed website intake"><p>Create a client scoped HMAC key for a website backend. The raw key is shown once; it is never stored or sent to the database. Requests are replay protected, idempotent per request ID and limited to 30 accepted leads per minute per key. Duplicate email or phone matches are retained with a manual review link.</p>

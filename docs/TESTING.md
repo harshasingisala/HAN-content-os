@@ -93,3 +93,10 @@ Tests create unique synthetic data and leave it in this isolated development env
 - Hosted migrations were not applied. The organization is on the Free plan, for which Supabase's current backup guidance says downloadable daily database backups are unavailable; no separate restorable checkpoint/export was available through the connected tools.
 - Exact-project endpoint allowlist tests pass. `npm run lint`, `npm run typecheck`, `npm test` (41 tests), and `npm run build` pass. The production build reports the existing chunk-size warning.
 - Docker/WSL checks remain blocked by `Wsl/E_ACCESSDENIED`; Phase 2 local API ports 55341 and 55351 were not listening. No database reset or hosted write was attempted.
+
+## CRM import duplicate association increment
+
+- Added normalized email/phone duplicate matching coverage; current unit suite passes 42 tests.
+- Added an isolated database integration contract for same-batch duplicate linkage, audited follow-up decision, ambiguous match rejection and atomic rollback. It was not run because the Phase 2 database runtime is unavailable.
+- Added versioned migration `20261205140000_mega_phase2_crm_import_duplicate_association.sql`. It replaces the tenant-scoped import function and does not drop tables, records, or audit history. SQL execution and tenant/RLS database contracts remain pending isolated runtime access.
+- `npm run lint`, `npm run typecheck`, and `npm run build` pass. The build retains existing dependency annotation and chunk-size warnings.

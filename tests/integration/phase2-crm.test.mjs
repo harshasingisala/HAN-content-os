@@ -51,6 +51,25 @@ test('CRM lead, pipeline, history and activity flows are persisted and tenant-sc
     ]
     const imported = expectData(await scoped.rpc('crm_import_leads', { ...scope, batch, records }))
     assert.equal(imported.length, 2)
+    const importedRows = expectData(await owner.from('leads').select('id,duplicate_of').in('id', imported))
+    assert.equal(importedRows.find(row => row.id === imported[0]).duplicate_of, null)
+    assert.equal(importedRows.find(row => row.id === imported[1]).duplicate_of, imported[0],
+      'reviewed CSV duplicate must be linked to its same-batch match for later manual review')
+    done(await scoped.rpc('crm_review_duplicate', { ...scope, candidate: imported[1], decision: 'distinct_people', note: 'Separate records in source statement' }))
+    assert.equal(expectData(await owner.from('lead_duplicate_reviews').select('matched_lead_id,decision')
+      .eq('candidate_lead_id', imported[1]).single()).matched_lead_id, imported[0])
+    expectData(await scoped.rpc('crm_create_lead', { ...scope, lead_name: 'Email match', lead_email: 'ambiguous@example.test',
+      lead_phone: null, lead_company: null, lead_source: 'manual', lead_notes: '', campaign: null,
+      utm_source: null, utm_medium: null, utm_campaign: null, utm_term: null, utm_content: null }))
+    expectData(await scoped.rpc('crm_create_lead', { ...scope, lead_name: 'Phone match', lead_email: null,
+      lead_phone: '+919876500001', lead_company: null, lead_source: 'manual', lead_notes: '', campaign: null,
+      utm_source: null, utm_medium: null, utm_campaign: null, utm_term: null, utm_content: null }))
+    const beforeAmbiguousImport = expectData(await owner.from('leads').select('id').eq('client_id',client)).length
+    assert.ok((await scoped.rpc('crm_import_leads', { ...scope, batch: randomUUID(), records: [
+      { name: 'Ambiguous match', email: 'ambiguous@example.test', phone: '+919876500001', duplicate_reviewed: true },
+    ] })).error, 'ambiguous email and phone matches must not be associated arbitrarily')
+    assert.equal(expectData(await owner.from('leads').select('id').eq('client_id',client)).length,beforeAmbiguousImport,
+      'an ambiguous duplicate rejects the entire import transaction')
     assert.deepEqual(expectData(await scoped.rpc('crm_import_leads', { ...scope, batch, records })), imported)
     assert.ok((await scoped.rpc('crm_import_leads', { ...scope, batch, records: [{ name: 'Different', email: 'other@example.test' }] })).error)
     const failedBatch = randomUUID(), countBefore = expectData(await owner.from('leads').select('id').eq('client_id',client)).length

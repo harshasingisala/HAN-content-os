@@ -7,6 +7,12 @@
 - Configured ignored `.env.local` with the authorized project's URL/reference and publishable key; no database password or server credential was written.
 - Hosted DDL remains gated because the organization is on Free, a restorable backup/export could not be obtained, and the direct REST probe from this sandbox failed before an HTTP response. See [hosted checkpoint](HOSTED_PROJECT_CHECKPOINT.md).
 
+## 2026-12-05 · CRM reviewed-import duplicate association
+
+- Reviewed CSV duplicate rows now persist a server-validated `duplicate_of` relationship; imported candidates enter the same audit-backed review queue as website-intake leads, without merging records.
+- The migration rejects ambiguous matches and rolls the full import back rather than linking a candidate arbitrarily. Unit coverage covers normalized email/phone detection; the tenant-scoped database contract covers same-batch linkage, audit decisions, ambiguous rejection and transaction rollback.
+- The new migration is versioned but remains unapplied until a database runtime is available for SQL contract verification.
+
 ## 2026-12-05 · Reference-driven calendar experience
 
 - Reworked the persisted calendar to show both content records and platform publication records with real status labels, client-timezone dates, campaign/platform filters, month/week/day views, and direct content navigation.

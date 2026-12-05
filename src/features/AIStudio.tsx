@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { z } from 'zod'
 import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data } from '../lib/api'
@@ -21,6 +21,7 @@ const providerLabel={openai:'OpenAI',gemini:'Gemini',anthropic:'Claude'}
 export function AIStudio({db,client}:{db:Db;client:Client}) {
   const cache=useQueryClient(),scope={organizationId:client.organization_id,clientId:client.id}
   const today=todayInTimezone(client.timezone),[taskChoice,setTaskChoice]=useState('caption')
+  const [providerChoice,setProviderChoice]=useState<'openai'|'gemini'|'anthropic'>('openai')
   const [failure,setFailure]=useState<unknown>(null),[busy,setBusy]=useState(false),[draft,setDraft]=useState<z.infer<typeof generated>|null>(null)
   const capabilities=useQuery({queryKey:['ai-provider-capabilities',client.id],queryFn:async()=>{
     const session=await db.auth.getSession()
@@ -31,7 +32,9 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
     if(!response.ok)throw new Error(typeof body==='object'&&body!==null&&'error'in body?String(body.error):`AI status request failed (${response.status}).`)
     return capabilityResponse.parse(body)
   }})
-  const readyProviders=new Set((capabilities.data?.providers??[]).filter(row=>row.configured).map(row=>row.provider))
+  const readyProviders=useMemo(()=>new Set((capabilities.data?.providers??[]).filter(row=>row.configured).map(row=>row.provider)),[capabilities.data])
+  const defaultProvider=readyProviders.has('openai')?'openai':readyProviders.has('gemini')?'gemini':readyProviders.has('anthropic')?'anthropic':'openai'
+  useEffect(()=>{if(!readyProviders.has(providerChoice))setProviderChoice(defaultProvider)},[readyProviders,providerChoice,defaultProvider])
   const generations=useQuery({queryKey:['ai-generations',client.id],queryFn:async()=>{
     const result=await db.from('ai_generations').select('*').eq('organization_id',scope.organizationId).eq('client_id',client.id)
       .order('created_at',{ascending:false}).limit(100)
@@ -83,7 +86,7 @@ export function AIStudio({db,client}:{db:Db;client:Client}) {
     {!!capabilities.data&&!readyProviders.size&&<Empty>Live AI is awaiting server-side provider credentials and model configuration. Saved drafts remain available for review.</Empty>}
     <ActionForm label={busy?'Generating…':'Generate review draft'} reset={false} onSave={generate}
       disabled={busy||capabilities.isPending||capabilities.isError||readyProviders.size===0}>
-      <label>Provider<select name="provider" defaultValue="openai">{Object.entries(providerLabel).map(([key,label])=><option value={key} key={key} disabled={!readyProviders.has(key as 'openai'|'gemini'|'anthropic')}>
+      <label>Provider<select name="provider" value={providerChoice} onChange={event=>setProviderChoice(event.target.value as 'openai'|'gemini'|'anthropic')}>{Object.entries(providerLabel).map(([key,label])=><option value={key} key={key} disabled={!readyProviders.has(key as 'openai'|'gemini'|'anthropic')}>
         {label}{readyProviders.has(key as 'openai'|'gemini'|'anthropic')?'':' · awaiting configuration'}</option>)}</select></label>
       <label>Task<select name="task" value={taskChoice} onChange={event=>setTaskChoice(event.target.value)}>{Object.entries(taskLabel).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
       {['analysis','strategy','experiment'].includes(taskChoice)?<div className="button-row"><label>Analytics from<input name="period_from" type="date" defaultValue={today} required /></label>

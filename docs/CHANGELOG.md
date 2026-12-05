@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-05 · CRM to revenue reporting
+
+- Report snapshots now include client-local lead cohorts and conversion rates by campaign, and campaign ROI by currency using the selected attribution run, campaign-tagged client sales and campaign-tagged costs. Saved snapshots retain calculation version 2; existing snapshots remain readable.
+- Reports disclose the cohort window, omitted unassigned costs, missing attribution runs and the separation between client revenue and HAN Media Factory service revenue. CSV export includes the new structured sections.
+- Command Center now shows converted leads and current-month client sales, costs and attributed/unattributed amounts from persisted ledger summaries. CRM lead details now show attribution touchpoints, UTMs, linked client transactions and assignment/stage history.
+- Migration `20261205190000_mega_phase2_revenue_intelligence_reports.sql` and its database/browser contracts await isolated database verification; no hosted database was changed.
+
 ## 2026-12-05 · Audited CRM lead assignment
 
 - Added a client-scoped directory of active owners and administrators with access to the selected workspace, and working lead assignment/unassignment controls.

@@ -1,6 +1,6 @@
 # Roadmap
 
-Mega Phase 2 covers milestones 2–5 as one product milestone. The isolated runtime, integration foundation, Drive/media, publishing, analytics, CRM, finance/attribution, signed website intake, QR/WhatsApp campaign tracking, AI content/review and evidence-linked AI analysis, reporting, credential-independent automation foundations and a persisted-data Command Center are implemented locally. Reviewed CRM CSV duplicates now retain validated associations and enter the audit-backed review queue; the new database migration is unverified because WSL access remains denied.
+Mega Phase 2 covers milestones 2–5 as one product milestone. The local implementation includes the integration foundation, Drive/media, publishing, analytics, CRM, finance/attribution, signed website intake, QR/WhatsApp campaign tracking, AI content/review and evidence-linked AI analysis, reporting, credential-independent automation foundations and a persisted-data Command Center. CRM CSV duplicate associations and CRM-to-revenue report snapshots are implemented in versioned migrations. WSL access remains denied, so later migrations and database/browser verification are still pending; no hosted migration was applied.
 
 | Milestone | Dependency and exit |
 | --- | --- |
@@ -8,7 +8,7 @@ Mega Phase 2 covers milestones 2–5 as one product milestone. The isolated runt
 | 1. Secure calendar workflow | Local implementation and recovery verified. Hosted staging requires a separately approved target and release verification. |
 | 2. Operational breadth | Build on stable content and asset IDs. Add Drive, resumable upload, asset versions, production board, notifications, search, tenant export and manual publishing tracker. |
 | 3. Publishing and analytics | Requires approved account and scopes, durable jobs, media preparation and retry controls. Ship one adapter and historical, source-labeled snapshots. |
-| 4. CRM and revenue | Requires event and import identity, privacy/retention decisions and reconciled money definitions. Ship manual/imported sales, lead touchpoints, versioned attribution and financial reporting. |
+| 4. CRM and revenue | Implemented locally: manual/imported leads, duplicate review, assignments and history, campaign/UTM touchpoints, exact client ledger, versioned attribution, explicit unattributed revenue, campaign ROI and lead conversion reporting. Disposable database verification, import/reconciliation upgrade paths and browser workflow remain release gates. |
 | 5. Intelligence and scale | Requires sufficient measured data and reviewed AI terms. Add benchmarks, AI audits, scheduled client reports and broader recovery/portability drills. Reassess scale using observed load. |
 
 ## First vertical slice

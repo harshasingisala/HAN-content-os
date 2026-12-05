@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { ActionForm, Empty, Notice, Panel, TimezoneField, value } from '../components/forms'
 import { bucket, data, done, downloadAssetManifest, listCampaigns, listContent } from '../lib/api'
 import type { Db } from '../lib/api'
-import type { Client, Content, IntegrationConnection, Publication, ReportSnapshot } from '../lib/database'
-import { clientSchema, formatLocal, nameSchema } from '../lib/domain'
+import type { Client, Content, FinanceSummary, IntegrationConnection, Publication, ReportSnapshot } from '../lib/database'
+import { clientSchema, formatLocal, nameSchema, todayInTimezone } from '../lib/domain'
+import { formatExactMoney } from '../lib/finance'
 import { ContentFields, contentValues, Download, StatusBadge } from './ContentDetail'
 
 export function ClientForm({ db, org, client, onCreated }: { db: Db; org: string; client?: Client; onCreated?: (id: string) => void }) {
@@ -171,15 +172,17 @@ export function Directory({ db, org, owner }: { db: Db; org: string; owner: bool
 
 export function CommandCenter({ db, client, onOpen, onNavigate }: { db: Db; client: Client; onOpen: (item: Pick<Content,'id'>) => void;
   onNavigate:(page:'Content'|'Calendar'|'Assets'|'Approvals'|'Publishing'|'Analytics'|'CRM'|'Finance'|'AI Studio'|'Reports'|'Integrations')=>void }) {
-  const overview=useQuery({queryKey:['command-center',client.organization_id,client.id],queryFn:async()=>{
+  const dashboardDate=todayInTimezone(client.timezone),monthStart=dashboardDate.slice(0,7)+'-01'
+  const overview=useQuery({queryKey:['command-center',client.organization_id,client.id,monthStart,dashboardDate],queryFn:async()=>{
     const now=new Date().toISOString(),scope=(query:ReturnType<typeof db.from>)=>query.eq('organization_id',client.organization_id).eq('client_id',client.id)
-    const [campaigns,content,review,assets,scheduled,leads,followUps,pendingAi,snapshots,connections,recentContent,recentPublications,reports]=await Promise.all([
+    const [campaigns,content,review,assets,scheduled,leads,convertedLeads,followUps,pendingAi,snapshots,connections,recentContent,recentPublications,reports,finance]=await Promise.all([
       scope(db.from('campaigns').select('id',{count:'exact',head:true})),
       scope(db.from('content_items').select('id',{count:'exact',head:true})),
       scope(db.from('content_items').select('id',{count:'exact',head:true}).eq('status','internal_review')),
       scope(db.from('asset_versions').select('id',{count:'exact',head:true}).not('ready_at','is',null)),
       scope(db.from('publications').select('id',{count:'exact',head:true}).in('status',['scheduled','queued'])),
       scope(db.from('leads').select('id',{count:'exact',head:true})),
+      scope(db.from('leads').select('id',{count:'exact',head:true}).not('converted_at','is',null)),
       scope(db.from('lead_activities').select('id',{count:'exact',head:true}).eq('kind','follow_up').is('completed_at',null).lte('due_at',now)),
       scope(db.from('ai_generations').select('id',{count:'exact',head:true}).eq('review_status','pending')),
       scope(db.from('analytics_snapshots').select('id,source_label,status,collected_at,period_start,period_end').order('collected_at',{ascending:false}).limit(1)),
@@ -188,10 +191,12 @@ export function CommandCenter({ db, client, onOpen, onNavigate }: { db: Db; clie
       scope(db.from('publications').select('id,status,scheduled_at').in('status',['scheduled','queued','provider_failed','reconcile_required'])
         .order('scheduled_at',{ascending:true}).limit(5)),
       scope(db.from('report_snapshots').select('*').order('created_at',{ascending:false}).limit(1)),
+      db.rpc('finance_period_summary',{org:client.organization_id,client:client.id,period_from:monthStart,period_to:dashboardDate}),
     ])
-    for(const result of [campaigns,content,review,assets,scheduled,leads,followUps,pendingAi,snapshots,connections,recentContent,recentPublications,reports])done(result)
+    for(const result of [campaigns,content,review,assets,scheduled,leads,convertedLeads,followUps,pendingAi,snapshots,connections,recentContent,recentPublications,reports,finance])done(result)
     return {campaigns:campaigns.count??0,content:content.count??0,review:review.count??0,assets:assets.count??0,scheduled:scheduled.count??0,
-      leads:leads.count??0,followUps:followUps.count??0,pendingAi:pendingAi.count??0,latestSnapshot:snapshots.data?.[0]??null,
+      leads:leads.count??0,convertedLeads:convertedLeads.count??0,followUps:followUps.count??0,pendingAi:pendingAi.count??0,
+      monthlyFinance:(finance.data??[]) as FinanceSummary[],latestSnapshot:snapshots.data?.[0]??null,
       latestReport:(reports.data?.[0]??null) as ReportSnapshot|null,
       reviewItems:(recentContent.data??[]) as Pick<Content,'id'|'title'|'status'|'scheduled_at'|'updated_at'>[],
       publicationItems:(recentPublications.data??[]) as Pick<Publication,'id'|'status'|'scheduled_at'>[],
@@ -207,6 +212,7 @@ export function CommandCenter({ db, client, onOpen, onNavigate }: { db: Db; clie
       {label:'Scheduled publishing',value:overview.data.scheduled,page:'Publishing' as const},
       {label:'Private assets',value:overview.data.assets,page:'Assets' as const},
       {label:'CRM leads',value:overview.data.leads,page:'CRM' as const},
+      {label:'Converted leads (all time)',value:overview.data.convertedLeads,page:'CRM' as const},
       {label:'Overdue follow-ups',value:overview.data.followUps,page:'CRM' as const},
       {label:'AI drafts awaiting review',value:overview.data.pendingAi,page:'AI Studio' as const},
     ].map(metric=><div key={metric.label}><dt>{metric.label}</dt><dd><button className="metric-link" type="button" onClick={()=>onNavigate(metric.page)}>{metric.value}</button></dd></div>)}</dl>
@@ -220,6 +226,12 @@ export function CommandCenter({ db, client, onOpen, onNavigate }: { db: Db; clie
       </Panel>
       <Panel title="Connected data freshness"><h3>Analytics</h3>{overview.data.latestSnapshot?<p>{overview.data.latestSnapshot.source_label} · {overview.data.latestSnapshot.status} · collected {formatLocal(overview.data.latestSnapshot.collected_at,client.timezone)} · period {overview.data.latestSnapshot.period_start} to {overview.data.latestSnapshot.period_end}</p>:
         <Empty>No analytics snapshots are saved. Unconnected sources are not shown as zero.</Empty>}<button type="button" onClick={()=>onNavigate('Analytics')}>Open analytics</button>
+        <h3>Client finances · {monthStart} to {dashboardDate}</h3>{overview.data.monthlyFinance.length?<ul className="rows">{overview.data.monthlyFinance.map(row=><li key={row.currency_code}>
+          <div><strong>{row.currency_code} · net sales {formatExactMoney(row.net_sales,row.currency_code)}</strong>
+            <small>Marketing cost {formatExactMoney(row.marketing_cost,row.currency_code)} · attributed {row.attributed_revenue===null?'not calculated':formatExactMoney(row.attributed_revenue,row.currency_code)} ·
+              unattributed {row.unattributed_revenue===null?'not calculated':formatExactMoney(row.unattributed_revenue,row.currency_code)}</small></div></li>)}</ul>:
+          <Empty>No client sales or marketing costs are recorded this month. This is not a zero revenue claim.</Empty>}
+        <button type="button" onClick={()=>onNavigate('Finance')}>Open client finance</button>
         <h3>Latest report</h3>{overview.data.latestReport?<p>{overview.data.latestReport.report_kind.replaceAll('_',' ')} · {overview.data.latestReport.period_start} to {overview.data.latestReport.period_end} · saved {formatLocal(overview.data.latestReport.created_at,client.timezone)}</p>:
           <Empty>No report snapshots have been saved.</Empty>}<button type="button" onClick={()=>onNavigate('Reports')}>Open reports</button>
         <h3>Integrations</h3>{overview.data.connections.length?<ul>{overview.data.connections.map(connection=><li key={connection.id}>{connection.provider}: {connection.status.replaceAll('_',' ')} · {connection.health}</li>)}</ul>:

@@ -5,11 +5,15 @@ import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, type Db } from '../lib/api'
 import type { Client, ReportSnapshot } from '../lib/database'
 import { reportCsv } from '../lib/report'
+import { formatExactMoney } from '../lib/finance'
 
 const reportData=z.object({schema_version:z.number(),period:z.object({start:z.string(),end:z.string(),timezone:z.string()}),analytics:z.array(z.record(z.string(),z.unknown())),
   missing_metrics:z.array(z.record(z.string(),z.unknown())),freshness:z.array(z.record(z.string(),z.unknown())),publishing:z.array(z.record(z.string(),z.unknown())),
   finance:z.array(z.record(z.string(),z.unknown())),attribution:z.array(z.record(z.string(),z.unknown())),attribution_run_id:z.string().nullable(),
-  attribution_model:z.string().nullable(),disclosures:z.array(z.string())})
+  attribution_model:z.string().nullable(),disclosures:z.array(z.string()),
+  lead_funnel:z.array(z.object({campaign_id:z.string().nullable(),campaign_name:z.string(),lead_count:z.number(),converted_count:z.number(),conversion_rate_percent:z.string().nullable()})).optional(),
+  campaign_roi:z.array(z.object({campaign_id:z.string(),campaign_name:z.string(),currency_code:z.string(),attributed_revenue:z.string().nullable(),
+    marketing_cost:z.string(),attributed_transactions:z.number(),roi_percent:z.string().nullable()})).optional()})
 const thisMonth=(timezone:string)=>{
   const values=new Intl.DateTimeFormat('en-CA',{timeZone:timezone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
   const part=(type:Intl.DateTimeFormatPartTypes)=>values.find(item=>item.type===type)?.value??''
@@ -76,6 +80,16 @@ export function Reports({db,client}:{db:Db;client:Client}) {
       <section><h3>Client sales and marketing costs</h3>{parsed.data.finance.length?<div className="table-wrap"><table><thead><tr><th>Currency</th><th>Gross sales</th><th>Refunds</th><th>Adjustments</th><th>Net sales</th><th>Marketing costs</th></tr></thead><tbody>
         {parsed.data.finance.map((row,index)=><tr key={index}><td>{String(row.currency_code)}</td><td>{String(row.gross_sales)}</td><td>{String(row.refunds)}</td><td>{String(row.adjustments)}</td><td>{String(row.net_sales)}</td><td>{String(row.marketing_cost)}</td></tr>)}</tbody></table></div>
         :<Empty>No client finance records are available for this period.</Empty>}<p>Client sales are not HAN Media Factory service revenue.</p></section>
+      <section><h3>Lead conversion</h3>{parsed.data.lead_funnel===undefined?<p>This older snapshot predates CRM conversion reporting.</p>:parsed.data.lead_funnel.length?<div className="table-wrap"><table><thead><tr><th>Campaign</th><th>Lead cohort</th><th>Converted by period end</th><th>Conversion rate</th></tr></thead><tbody>
+        {parsed.data.lead_funnel.map((row,index)=><tr key={index}><td>{row.campaign_name}</td><td>{row.lead_count}</td><td>{row.converted_count}</td>
+          <td>{row.conversion_rate_percent===null?'—':`${row.conversion_rate_percent}%`}</td></tr>)}</tbody></table></div>:<Empty>No leads entered this client-local reporting period.</Empty>}
+        <p>Conversion rate uses leads created during the period and counts conversion through its final client-local day.</p></section>
+      <section><h3>Campaign return on marketing cost</h3><p>Client sales and client marketing costs only. Unassigned costs are excluded from campaign ROI.</p>
+        {parsed.data.campaign_roi===undefined?<p>This older snapshot predates campaign ROI reporting.</p>:parsed.data.campaign_roi.length?<div className="table-wrap"><table><thead><tr><th>Campaign</th><th>Currency</th><th>Attributed client sales</th><th>Campaign marketing cost</th><th>ROI</th><th>Transactions</th></tr></thead><tbody>
+          {parsed.data.campaign_roi.map((row,index)=><tr key={index}><td>{row.campaign_name}</td><td>{row.currency_code}</td>
+            <td>{row.attributed_revenue===null?'Not calculated':formatExactMoney(row.attributed_revenue,row.currency_code)}</td><td>{formatExactMoney(row.marketing_cost,row.currency_code)}</td>
+            <td>{row.roi_percent===null?'Not calculated':`${row.roi_percent}%`}</td><td>{row.attributed_transactions}</td></tr>)}</tbody></table></div>
+          :<Empty>No campaign-tagged marketing costs or attributed campaign sales exist for this period.</Empty>}</section>
       <section><h3>Modeled revenue attribution</h3><p>{parsed.data.attribution_run_id?`Calculation ${parsed.data.attribution_run_id} · ${parsed.data.attribution_model}`:'Not calculated for an overlapping period.'}</p>
         {parsed.data.attribution.length?<div className="table-wrap"><table><thead><tr><th>Campaign</th><th>Currency</th><th>Allocated revenue</th><th>Transactions</th></tr></thead><tbody>
           {parsed.data.attribution.map((row,index)=><tr key={index}><td>{row.unattributed?'Unattributed':String(row.campaign_id??'Touchpoint without campaign')}</td>

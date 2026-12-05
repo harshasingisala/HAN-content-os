@@ -44,6 +44,10 @@ Unit contracts exercise model metadata GETs against fixed provider hosts, server
 
 The publishing integration contract now verifies scoped history for queued jobs, persisted rate-limited retry and due time, subsequent provider-confirmed success, ambiguous outcomes and cross-tenant denial. It also constrains the RPC's returned fields so restricted credentials, fences and payloads are not exposed. The browser contract checks the empty state alongside manual publication. These database/browser contracts cannot run while local Supabase is unavailable. The history RPC reads restricted `han_jobs` tables through a security-definer boundary and grants only authenticated execution; the new migration has not been applied to any database.
 
+## CRM to revenue intelligence
+
+The report integration contract creates a campaign lead, converts it, records an attributed client sale and campaign cost plus an unlinked sale, runs a persisted attribution snapshot and verifies version 2's cohort conversion rate, campaign ROI, exact currency strings and explicit unattributed allocation. It also denies cross-tenant report creation. Browser coverage follows a lead through assignment, sale, cost, attribution, Command Center and report views; CSV tests flatten the new sections. Database/browser contracts require the unavailable isolated Supabase runtime; migration `20261205190000` has not been applied to a database.
+
 ## Publication-linked analytics
 
 The integration contract records a manual metric only against a provider-confirmed publication, verifies retry idempotency and publication-scoped aggregation, rejects an uncertain publication and denies cross-tenant recording. The browser workflow uses its manually confirmed post as the selected analytics dimension. These database/browser contracts require the disposable local Supabase runtime; the migration has not been applied to any database.
@@ -133,3 +137,9 @@ Tests create unique synthetic data and leave it in this isolated development env
 - The new `/api/ai/capabilities` route verifies the caller session and client access before returning only configured/not-configured booleans. Provider readiness requires both a server adapter and selected model.
 - Added unit coverage for readiness and a local integration contract for authenticated status, cross-tenant denial, and unauthenticated denial. The integration contract is not run until the isolated database is available.
 - `npm run lint`, `npm run typecheck`, `npm test` (44 tests), and `npm run build` pass; production dependency annotation and bundle-size warnings remain.
+
+## CRM-to-revenue reporting increment
+
+- Added a database integration contract covering a converted campaign lead, exact-decimal sales and campaign cost, last-touch allocations, explicit unattributed sales, client-safe report snapshot content, and cross-tenant report/export denial. Added a browser workflow from lead assignment through sale/cost entry, attribution, conversion, Command Center and campaign report.
+- Both database integration and Chromium checks remain pending because WSL returns `Wsl/E_ACCESSDENIED`; migration `20261205190000_mega_phase2_revenue_intelligence_reports.sql` has not been applied to any database.
+- `npm run lint`, `npm run typecheck`, `npm test` (46 tests), `npm run build`, `node --check` for the integration/browser tests and `git diff --check` pass. Build retains existing dependency annotation and bundle-size warnings. No hosted database changes or provider requests were made.

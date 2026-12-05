@@ -57,6 +57,10 @@ export type FinanceSummary = { currency_code: string; gross_sales: string; refun
 export type FinanceLedgerEntry = { entry_id: string; entry_type: string; occurred_at: string; currency_code: string; amount: string;
   source: string; external_reference: string | null; original_transaction_id: string | null; lead_id: string | null;
   campaign_id: string | null; memo: string | null }
+export type SalesTransaction=Scope & {id:string;record_type:'sale'|'refund'|'adjustment';occurred_at:string;currency_code:string;amount:string;
+  original_transaction_id:string|null;lead_id:string|null;campaign_id:string|null;source:string;external_reference:string|null;memo:string;recorded_by:string;created_at:string}
+export type MarketingCost=Scope & {id:string;incurred_on:string;currency_code:string;amount:string;source:string;campaign_id:string|null;
+  external_reference:string|null;memo:string;recorded_by:string;created_at:string}
 export type FinanceAttributionTotal = { campaign_id: string | null; currency_code: string; unattributed: boolean;
   allocated_revenue: string; transaction_count: number }
 export type FinanceImportDuplicate = { row_number: number; existing_record: string; existing_kind: string }
@@ -109,6 +113,8 @@ export type Database = { public: {
     analytics_metric_gaps: Table<AnalyticsGap>
     crm_pipeline_stages: Table<CrmStage>
     leads: Table<Lead>
+    sales_transactions: Table<SalesTransaction>
+    marketing_costs: Table<MarketingCost>
     lead_stage_history: Table<Scope & { id: string; lead_id: string; from_stage_id: string | null; to_stage_id: string;
       actor_id: string; note: string; created_at: string }>
     lead_activities: Table<LeadActivity>

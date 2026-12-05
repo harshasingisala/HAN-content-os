@@ -4,8 +4,10 @@ import { ActionForm, Empty, Notice, Panel, value } from '../components/forms'
 import { data, done, type Db } from '../lib/api'
 import { matchingLeadContact, parseLeadCsv, type LeadImportRow } from '../lib/crm'
 import { createCrmIntakeSecret } from '../lib/crm-intake'
-import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity, LeadAssignee, LeadAssignmentHistory, LeadDuplicateReview } from '../lib/database'
+import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity, LeadAssignee, LeadAssignmentHistory, LeadDuplicateReview, LeadTouchpoint, SalesTransaction } from '../lib/database'
 import { qrSvg } from '../lib/qr'
+import { formatExactMoney } from '../lib/finance'
+import { formatLocal } from '../lib/domain'
 
 export function CRM({ db, client }: { db: Db; client: Client }) {
   const cache = useQueryClient()
@@ -46,15 +48,20 @@ export function CRM({ db, client }: { db: Db; client: Client }) {
     }).map(row => row.row))
   }, [importRows, leads.data])
   const detail = useQuery({ queryKey: ['crm-lead-detail', client.id, selected], enabled: Boolean(selected), queryFn: async () => {
-    const [activities, history, assignments] = await Promise.all([
+    const [activities, history, assignments, touchpoints, transactions] = await Promise.all([
       db.from('lead_activities').select('*').eq('organization_id', scope.org).eq('client_id', client.id).eq('lead_id', selected)
         .order('created_at', { ascending: false }).limit(100),
       db.from('lead_stage_history').select('id,from_stage_id,to_stage_id,note,created_at').eq('organization_id', scope.org)
         .eq('client_id', client.id).eq('lead_id', selected).order('created_at', { ascending: false }).limit(100),
       db.from('lead_assignment_history').select('*').eq('organization_id',scope.org).eq('client_id',client.id).eq('lead_id',selected)
         .order('created_at',{ascending:false}).limit(100),
+      db.from('lead_touchpoints').select('*').eq('organization_id',scope.org).eq('client_id',client.id).eq('lead_id',selected)
+        .order('occurred_at',{ascending:false}).order('id',{ascending:false}).limit(100),
+      db.from('sales_transactions').select('*').eq('organization_id',scope.org).eq('client_id',client.id).eq('lead_id',selected)
+        .order('occurred_at',{ascending:false}).order('id',{ascending:false}).limit(100),
     ])
-    return { activities: data(activities) as LeadActivity[], history: data(history), assignments:data(assignments) as LeadAssignmentHistory[] }
+    return { activities: data(activities) as LeadActivity[], history: data(history), assignments:data(assignments) as LeadAssignmentHistory[],
+      touchpoints:data(touchpoints) as LeadTouchpoint[],transactions:data(transactions) as SalesTransaction[] }
   } })
   async function addLead(values: FormData) {
     const response = await db.rpc('crm_create_lead', { ...scope, lead_name: value(values, 'name').trim(),
@@ -234,10 +241,21 @@ await fetch(process.env.SUPABASE_URL + '/rest/v1/rpc/ingest_signed_crm_lead', {m
       : <Empty>No leads are recorded in this workspace. Add one manually or import a reviewed CSV.</Empty>}</Panel>
     <Notice error={failure} />
     {selected && <div className="columns"><Panel title="Lead history"><button type="button" onClick={() => setSelected('')}>Close lead detail</button>
+      <Notice error={detail.error}/>{detail.isPending&&<p role="status">Loading lead history…</p>}
       {detail.data?.assignments.map(row=><p key={row.id}><strong>Assignment changed</strong> · {assigneeLabel(row.from_user_id)} → {assigneeLabel(row.to_user_id)}
-        <small>{new Date(row.created_at).toLocaleString()}</small></p>)}
-      {detail.data?.history.map(row => <p key={row.id}><strong>{stages.data?.find(stage => stage.id === row.to_stage_id)?.label ?? 'Stage updated'}</strong> {row.note}<small>{new Date(row.created_at).toLocaleString()}</small></p>)}
-      {detail.data?.activities.map(row => <p key={row.id}><strong>{row.kind}</strong> · {row.body}<small>{row.due_at ? `Due ${new Date(row.due_at).toLocaleString()} · ` : ''}{row.completed_at ? `Completed ${new Date(row.completed_at).toLocaleString()} · ` : ''}{new Date(row.created_at).toLocaleString()}</small>
+        <small>{formatLocal(row.created_at,client.timezone)}</small></p>)}
+      {detail.data?.history.map(row => <p key={row.id}><strong>{stages.data?.find(stage => stage.id === row.to_stage_id)?.label ?? 'Stage updated'}</strong> {row.note}<small>{formatLocal(row.created_at,client.timezone)}</small></p>)}
+      <h3>Attribution touchpoints</h3>{detail.data?.touchpoints.length?<ul className="rows">{detail.data.touchpoints.map(row=><li key={row.id}><div>
+        <strong>{row.source} · {row.campaign_id?campaigns.data?.find(item=>item.id===row.campaign_id)?.name??'Campaign':'No campaign'}</strong>
+        <small>{formatLocal(row.occurred_at,client.timezone)} · {[row.utm_source&&`source=${row.utm_source}`,row.utm_medium&&`medium=${row.utm_medium}`,
+          row.utm_campaign&&`campaign=${row.utm_campaign}`,row.utm_content&&`content=${row.utm_content}`].filter(Boolean).join(' · ')||'No UTM values recorded'}</small>
+      </div></li>)}</ul>:detail.data&&!detail.isPending?<Empty>No attribution touchpoints are recorded for this lead.</Empty>:null}
+      <h3>Client transactions</h3>{detail.data?.transactions.length?<ul className="rows">{detail.data.transactions.map(row=><li key={row.id}><div>
+        <strong>{row.record_type.replace('_',' ')} · {formatExactMoney(row.amount,row.currency_code)}</strong>
+        <small>{formatLocal(row.occurred_at,client.timezone)} · {campaigns.data?.find(item=>item.id===row.campaign_id)?.name??'No campaign'} · {row.source}</small>
+        {row.external_reference&&<small>Reference {row.external_reference}</small>}
+      </div></li>)}</ul>:detail.data&&!detail.isPending?<Empty>No client sales, refunds or adjustments are linked to this lead.</Empty>:null}
+      {detail.data?.activities.map(row => <p key={row.id}><strong>{row.kind}</strong> · {row.body}<small>{row.due_at ? `Due ${formatLocal(row.due_at,client.timezone)} · ` : ''}{row.completed_at ? `Completed ${formatLocal(row.completed_at,client.timezone)} · ` : ''}{formatLocal(row.created_at,client.timezone)}</small>
         {row.kind === 'follow_up' && !row.completed_at && <button type="button" onClick={async () => {
           try { setFailure(null); done(await db.rpc('crm_complete_activity', { ...scope, lead: selected, activity: row.id })); await detail.refetch() }
           catch (error) { setFailure(error) }

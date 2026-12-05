@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-05 · Command Center drill-downs
+
+- Added persisted AI review counts and the latest saved report to the workspace overview, with direct navigation into those modules.
+- The workspace shell now selects only active administrator memberships.
+- Database-backed rendering and browser verification remain blocked by WSL access denial.
+
 ## 2026-12-05 · CRM duplicate review
 
 - Added append-only, client-scoped review decisions for signed-intake duplicate candidates. Staff can mark records as the same person or distinct people without merging/deleting records; reviewer and timestamp remain queryable.

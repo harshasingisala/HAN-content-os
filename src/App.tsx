@@ -66,7 +66,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
 
   const access = useQuery({ queryKey: ['access', session.user.id], queryFn: async () => {
     const [memberships, organizations] = await Promise.all([
-      db.from('admin_memberships').select('*').eq('user_id', session.user.id).order('organization_id'),
+      db.from('admin_memberships').select('*').eq('user_id', session.user.id).eq('active',true).order('organization_id'),
       db.from('organizations').select('*').order('name'),
     ])
     return { memberships: data(memberships), organizations: data(organizations) }

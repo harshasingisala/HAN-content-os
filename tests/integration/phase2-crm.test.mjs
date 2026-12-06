@@ -6,7 +6,7 @@ import { expectData, localEnvironment, provisionFixture } from '../../scripts/lo
 function done(result) { assert.equal(result.error, null, result.error?.message) }
 
 test('CRM lead, pipeline, history and activity flows are persisted and tenant-scoped', async () => {
-  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
+  assert.ok(['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK))
   const env = localEnvironment()
   try {
     const fixture = await provisionFixture(env)
@@ -24,6 +24,10 @@ test('CRM lead, pipeline, history and activity flows are persisted and tenant-sc
     const lead = expectData(await scoped.rpc('crm_create_lead', { ...scope, lead_name: 'Asha Rao', lead_email: 'ASHA@example.test',
       lead_phone: null, lead_company: 'Studio', lead_source: 'qr', lead_notes: 'Interest noted', campaign,
       utm_source: 'offline', utm_medium: 'qr', utm_campaign: 'launch', utm_term: null, utm_content: 'poster' }))
+    const firstTouch = expectData(await scoped.from('lead_touchpoints').select('campaign_id,source,utm_source,utm_medium,utm_campaign,utm_content')
+      .eq('organization_id', fixture.org).eq('client_id', client).eq('lead_id', lead).single())
+    assert.deepEqual(firstTouch, { campaign_id: campaign, source: 'qr', utm_source: 'offline', utm_medium: 'qr',
+      utm_campaign: 'launch', utm_content: 'poster' }, 'manual and imported lead creation retains its first attribution touchpoint')
     const directory=expectData(await scoped.rpc('crm_assignment_directory',scope))
     assert.ok(directory.some(row=>row.user_id===fixture.scoped.id))
     assert.ok(directory.some(row=>row.user_id===fixture.owner.id))

@@ -1,9 +1,11 @@
 # Dot source this script in PowerShell. It does not print credentials.
-param([ValidateSet('phase1', 'mega_phase2', 'mega_phase2_clean')][string]$Stack = 'phase1')
+param([ValidateSet('phase1', 'mega_phase2', 'mega_phase2_clean', 'mega_phase2_audit', 'phase25_upgrade')][string]$Stack = 'phase1')
 $hanCli = '.recovery/cli/package/bin/supabase'
 $hanWorkdir, $hanApiPort, $hanDbPort = switch ($Stack) {
   'mega_phase2' { '.recovery/mega-phase2-dev'; 55341; 55342 }
   'mega_phase2_clean' { '.recovery/mega-phase2-clean'; 55351; 55352 }
+  'mega_phase2_audit' { '.recovery/mega-phase2-release-audit'; 55441; 55442 }
+  'phase25_upgrade' { '.recovery/phase25-upgrade'; 55461; 55462 }
   'phase1' { '.'; 55321; 55322 }
 }
 if ($env:HAN_SUPABASE_CLI_IN_WSL -eq '1') {

@@ -6,7 +6,7 @@ import { expectData, localEnvironment, provisionFixture } from '../../scripts/lo
 function done(result) { assert.equal(result.error,null,result.error?.message) }
 
 test('exact-decimal ledger, refund caps, atomic import and versioned attribution stay tenant-scoped', async () => {
-  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
+  assert.ok(['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env)

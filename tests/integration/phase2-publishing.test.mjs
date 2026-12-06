@@ -9,7 +9,7 @@ import { runNextJob } from '../../server/worker.ts'
 import { provisionPhase2Worker } from '../../scripts/phase2-worker-login.mjs'
 
 test('manual publishing keeps destination approvals and historical evidence scoped to exact versions', async () => {
-  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
+  assert.ok(['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK))
   const env = localEnvironment()
   let worker
   try {

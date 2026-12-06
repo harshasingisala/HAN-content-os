@@ -6,7 +6,7 @@ import { integrationApi } from '../../server/api.ts'
 import { aiRegistry } from '../../server/ai.ts'
 
 test('AI generation drafts are persisted, tenant scoped and require an audited review decision',async()=>{
-  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
+  assert.ok(['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env),owner=env.browser(),outsider=env.browser()

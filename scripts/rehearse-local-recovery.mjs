@@ -7,15 +7,19 @@ import postgres from 'postgres'
 import { expectData, localEnvironment, provisionFixture, samplePng } from './local-fixtures.mjs'
 
 const source = localEnvironment()
-const mega = process.env.HAN_TEST_STACK === 'mega_phase2_clean'
-if (!mega && (process.env.HAN_TEST_STACK ?? 'phase1') !== 'phase1') {
-  throw new Error('Use the dedicated clean source for the Phase 2 rehearsal')
+const profile = process.env.HAN_TEST_STACK ?? 'phase1'
+const mega = profile === 'mega_phase2_clean'
+const phase25 = profile === 'phase25_upgrade'
+if (!mega && !phase25 && profile !== 'phase1') {
+  throw new Error('Use an explicitly supported isolated recovery source')
 }
-const sourceContainer = mega ? 'supabase_db_han_content_mega_phase2_clean' : 'supabase_db_han_content_phase1'
-const targetContainer = mega ? 'supabase_db_han_content_mega_phase2_restore' : 'supabase_db_han_content_restore'
-const sourcePort = mega ? '55352' : '55322'
-const targetDbPort = mega ? '55362' : '55332'
-const targetApiPort = mega ? '55361' : '55331'
+const sourceContainer = mega ? 'supabase_db_han_content_mega_phase2_clean'
+  : phase25 ? 'supabase_db_han_content_phase25_upgrade' : 'supabase_db_han_content_phase1'
+const targetContainer = mega ? 'supabase_db_han_content_mega_phase2_restore'
+  : phase25 ? 'supabase_db_han_content_phase25_restore' : 'supabase_db_han_content_restore'
+const sourcePort = mega ? '55352' : phase25 ? '55462' : '55322'
+const targetDbPort = mega ? '55362' : phase25 ? '55472' : '55332'
+const targetApiPort = mega ? '55361' : phase25 ? '55471' : '55331'
 const targetUrl = new URL(process.env.HAN_RESTORE_DB_URL)
 assert.match(targetUrl.protocol, /^postgres(ql)?:$/)
 assert.equal(targetUrl.hostname, '127.0.0.1')

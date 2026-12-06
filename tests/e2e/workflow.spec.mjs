@@ -38,7 +38,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await page.getByLabel('Media file').setInputFiles({ name: 'browser.png', mimeType: 'image/png', buffer: samplePng })
   await page.getByRole('button', { name: 'Upload asset' }).click()
   await expect(page.getByRole('button', { name: 'Download' })).toBeVisible()
-  if (['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK)) {
+  if (['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK)) {
     const video = Buffer.alloc(21 * 1024 * 1024)
     Buffer.from([0, 0, 0, 20, 102, 116, 121, 112, 105, 115, 111, 109]).copy(video)
     const chunkUploaded = page.waitForResponse(response =>
@@ -70,7 +70,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await progress()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page.getByText('Revision 2 · Approved', { exact: true })).toBeVisible()
-  if (['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK)) {
+  if (['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK)) {
     await openPage('Publishing')
     await expect(page.getByRole('heading', { name: 'Automatic delivery attempts' })).toBeVisible()
     await expect(page.getByText('No automatic publishing jobs have been created.')).toBeVisible()
@@ -106,7 +106,9 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await expect(page.getByText('Assignment changed', { exact: true })).toBeVisible()
     await openPage('Finance')
     await page.getByLabel('Amount').first().fill('100.000000')
-    await page.getByLabel('Lead').first().selectOption({ index: 1 })
+    await page.getByLabel('Lead').first().selectOption({ label: 'Browser CRM lead · browser-lead@example.test' })
+    const saleTime = await page.getByLabel('Client-local date and time').inputValue()
+    await page.getByLabel('Client-local date and time').fill(saleTime.slice(0, 10) + 'T23:45')
     await page.getByLabel('Campaign').first().selectOption({ label: 'Browser campaign' })
     await page.getByRole('button', { name: 'Save transaction' }).click()
     await expect(page.getByText('Transaction recorded in the client ledger.')).toBeVisible()

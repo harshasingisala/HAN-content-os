@@ -1,6 +1,6 @@
 # Implementation status
 
-Updated 2026-12-05 after isolated Mega Phase 2 release-candidate verification. See [MEGA_PHASE_2_RELEASE_AUDIT.md](../MEGA_PHASE_2_RELEASE_AUDIT.md) for evidence and release blockers.
+Updated 2026-12-06 after isolated Phase 2.5 production-readiness verification. See [MEGA_PHASE_2_RELEASE_AUDIT.md](../MEGA_PHASE_2_RELEASE_AUDIT.md) and [PHASE_2_5_PRODUCTION_READINESS.md](../PHASE_2_5_PRODUCTION_READINESS.md) for evidence and release blockers.
 
 | Scope | Status |
 | --- | --- |
@@ -14,9 +14,9 @@ Updated 2026-12-05 after isolated Mega Phase 2 release-candidate verification. S
 | Reports | Persisted client-safe/internal snapshots, data freshness/definitions, lead cohorts, campaign ROI, content attribution, CSV and PDF/print export. DB export contracts and report sections pass. Browser PDF visual inspection is pending. |
 | Automation | Transactional outbox, signed n8n activation/delivery, idempotency, retry and delivery history. Local contracts pass; live n8n connection is pending. |
 | Command Center and navigation | Operational values read persisted records and link to module workflows. Desktop workflow is covered end to end. Authenticated narrow-mobile workflow coverage remains incomplete. |
-| Release audit | All 45 migrations applied to a dedicated loopback-only disposable database; ledger 45; 16/16 DB contracts, 46/46 unit tests, 3/3 Chromium tests, lint, types, build and advisors passed. Schema lint has one unused-variable warning; main JS bundle is 541.29 kB minified. |
+| Release audit | All 45 tracked migrations applied to a loopback-only disposable database; populated Phase 1 upgrade preserved 15 fingerprints; final 16/16 DB contracts, 46/46 unit tests, 3/3 Chromium tests, lint, types and build passed. The separate `phase25_upgrade` local stack has an extra untracked experiment and is excluded from final evidence. Schema lint has one unused-variable warning; main JS bundle is 541.29 kB minified. |
 | Hosted production | No hosted migration or data change occurred. Hosted recovery, migration, RLS/grants, Auth/MFA and real application persistence remain unverified. |
 
 ## Next concrete task
 
-Create and independently restore a hosted recovery checkpoint, then run a populated Phase 1-to-Phase 2 upgrade and tenant/security verification on isolated copies. Only after those checks should production deployment and provider authorization begin. See [pending verification](PENDING_VERIFICATION.md), [database schema](DATABASE_SCHEMA.md), [test strategy](TEST_STRATEGY.md) and [local recovery evidence](RECOVERY_TEST_LOCAL.md).
+Securely create and independently restore a hosted recovery checkpoint before any hosted migration, then obtain read-only hosted Auth/MFA/Storage configuration evidence. Complete accessibility, mobile, print/PDF and field-performance checks before release. Keep provider verification separate from mocked contracts. See [pending verification](PENDING_VERIFICATION.md), [database schema](DATABASE_SCHEMA.md), [test strategy](TEST_STRATEGY.md), [local recovery evidence](RECOVERY_TEST_LOCAL.md) and [Phase 2.5 readiness](../PHASE_2_5_PRODUCTION_READINESS.md).

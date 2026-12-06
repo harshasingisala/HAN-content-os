@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { expectData,localEnvironment,provisionFixture } from '../../scripts/local-fixtures.mjs'
 
 test('AI analysis persists only client-scoped analytics evidence references',async()=>{
-  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
+  assert.ok(['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK))
   const env=localEnvironment()
   try {
     const fixture=await provisionFixture(env),owner=env.browser(),outsider=env.browser()

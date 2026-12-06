@@ -11,7 +11,7 @@ import { expectData, localEnvironment, provisionFixture, samplePng } from '../..
 import { provisionPhase2Worker } from '../../scripts/phase2-worker-login.mjs'
 
 test('Drive callback rejects replay and persists only encrypted provider credentials', async () => {
-  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
+  assert.ok(['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK))
   const env = localEnvironment()
   const login = provisionPhase2Worker({ role: 'han_drive_service' })
   const vault = localCredentialVault('test', { test: randomBytes(32).toString('base64') })
@@ -92,7 +92,7 @@ test('Drive callback rejects replay and persists only encrypted provider credent
 })
 
 test('server verifies private stored bytes and quarantines an infected scan outcome', async () => {
-  assert.ok(['mega_phase2','mega_phase2_audit'].includes(process.env.HAN_TEST_STACK))
+  assert.ok(['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK))
   const env = localEnvironment()
   const login = provisionPhase2Worker({ role: 'han_media_verifier' })
   const verify = mediaVerifier(login.sql, { scan: async () => 'infected' }, process.env.HAN_TEST_API_URL)

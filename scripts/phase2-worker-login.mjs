@@ -10,6 +10,7 @@ function target() {
     mega_phase2: { port: '55342', container: 'supabase_db_han_content_mega_phase2' },
     mega_phase2_clean: { port: '55352', container: 'supabase_db_han_content_mega_phase2_clean' },
     mega_phase2_audit: { port: '55442', container: 'supabase_db_han_content_phase2_audit_ec7a103' },
+    phase25_upgrade: { port: '55462', container: 'supabase_db_han_content_phase25_upgrade' },
   }[name]
   if (!selected || !['postgresql:', 'postgres:'].includes(db.protocol) ||
       db.hostname !== '127.0.0.1' || db.port !== selected.port || db.pathname !== '/postgres') {

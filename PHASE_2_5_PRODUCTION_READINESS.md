@@ -20,6 +20,16 @@ This audit did not apply hosted migrations, write hosted rows, change hosted Aut
 - `npm run lint`, `npm run typecheck`, `npm test` (**46/46**) and `npm run build` passed. Build warnings and the oversized main bundle remain.
 - The authorized hosted project is healthy but Free plan, with no application tables/migrations, no application Auth users, and no Storage buckets/objects. No hosted application persistence was deployed or tested.
 - No hosted backup/export and independent hosted restore could be completed with available secure tooling. No hosted backup is claimed.
+- Local Vite UI and trusted API are running on loopback against the existing isolated Phase 2 development stack. HTTP checks returned Vite 200 and API 401 without a session, as expected. The background worker is not started because no restricted local worker database login is configured.
+
+### Local app server status
+
+| Process | Endpoint | Result |
+| --- | --- | --- |
+| Vite UI | `http://127.0.0.1:5173` | Started hidden; root returned HTTP 200 |
+| Trusted API | `http://127.0.0.1:8787` | Started hidden; unauthenticated `/api/integrations` returned HTTP 401, confirming the session boundary |
+| Local Supabase dependency | `http://127.0.0.1:55341` (DB `55342`) | Existing `han_content_mega_phase2` local stack; no hosted URL/key used |
+| Worker | Not started | Requires a restricted local worker database login; no credential was provisioned or invented |
 
 ## Feature completion and live readiness
 

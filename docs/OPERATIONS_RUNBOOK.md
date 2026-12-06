@@ -2,6 +2,8 @@
 
 ## Phase 2 local services
 
+For an audit run, verify the existing audit project identity and loopback bindings, then load `mega_phase2_audit` through `scripts/use-local-supabase.ps1`. Configure Vite and the trusted API with the resulting local publishable key and URL on port 55441. Optional restricted API logins must target the paired audit Postgres port 55442. Check `GET /api/health` for process liveness and use an authenticated scoped API request to verify the dependency.
+
 Use `scripts/start-mega-phase2-supabase.ps1` with `dev`, `clean`, or `restore` from the repository root. The script refuses pre-existing targets and checks the isolated project identity and loopback ports. Use the Phase 2 profile in the local status loader to populate development test settings. Keep WSL awake while the browser tests run.
 
 Run `npm run dev:api` with the Phase 2 service URL and publishable key configured through `.env.example`. Vite forwards `/api` requests to loopback port 8787. For deployment, route the same-origin `/api` prefix to the trusted API so bearer tokens are not sent cross-origin. To run the worker, provision a separate local login through `scripts/phase2-worker-login.mjs` with an explicitly supplied local password, and set `HAN_WORKER_DATABASE_URL` for that login before `npm run dev:worker`. Keep the database password in the local environment. The worker role has no direct privileges on credential rows.

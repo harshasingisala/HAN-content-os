@@ -1,12 +1,27 @@
 import { expect, test } from '@playwright/test'
 import { localEnvironment, provisionFixture, provisionUser, samplePng } from '../../scripts/local-fixtures.mjs'
 
-test('administrator plans, uploads, assigns, reviews and revises persisted content', async ({ page }) => {
+const phase2 = ['mega_phase2', 'mega_phase2_audit', 'phase25_upgrade'].includes(process.env.HAN_TEST_STACK)
+
+async function verifyPersistedWorkflow(page, mobile) {
   test.setTimeout(180_000)
   const env = localEnvironment()
   let fixture
   try { fixture = await provisionFixture(env) } finally { await env.sql.end() }
-  const openPage = name => page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }).click()
+  const openPage = async name => {
+    if (!mobile) {
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name, exact: true }).click()
+      return
+    }
+    const quickNav = page.getByRole('navigation', { name: 'Quick navigation' })
+    const quickLink = { 'Command Center': 'Home', Content: 'Create', Calendar: 'Calendar', Analytics: 'Analytics' }[name]
+    if (quickLink) {
+      await quickNav.getByRole('button', { name: quickLink, exact: true }).click()
+      return
+    }
+    await quickNav.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('dialog', { name: 'More sections' }).getByRole('button', { name, exact: true }).click()
+  }
   await page.goto('/')
   await page.getByLabel('Email address').fill(fixture.owner.email)
   await page.getByLabel('Password').fill(fixture.owner.password)
@@ -38,7 +53,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await page.getByLabel('Media file').setInputFiles({ name: 'browser.png', mimeType: 'image/png', buffer: samplePng })
   await page.getByRole('button', { name: 'Upload asset' }).click()
   await expect(page.getByRole('button', { name: 'Download' })).toBeVisible()
-  if (['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK)) {
+  if (phase2 && !mobile) {
     const video = Buffer.alloc(21 * 1024 * 1024)
     Buffer.from([0, 0, 0, 20, 102, 116, 121, 112, 105, 115, 111, 109]).copy(video)
     const chunkUploaded = page.waitForResponse(response =>
@@ -70,7 +85,7 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await progress()
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page.getByText('Revision 2 · Approved', { exact: true })).toBeVisible()
-  if (['mega_phase2','mega_phase2_audit','phase25_upgrade'].includes(process.env.HAN_TEST_STACK)) {
+  if (phase2) {
     await openPage('Publishing')
     await expect(page.getByRole('heading', { name: 'Automatic delivery attempts' })).toBeVisible()
     await expect(page.getByText('No automatic publishing jobs have been created.')).toBeVisible()
@@ -100,10 +115,27 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await page.getByRole('button', { name: 'Save lead' }).click()
     await expect(page.getByRole('alert')).toContainText('Enter an email address or phone number for this lead.')
     await page.getByLabel('Email', { exact: true }).fill('browser-lead@example.test')
+    const leadForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save lead', exact: true }) })
+    await leadForm.getByText('Campaign tracking details', { exact: true }).click()
+    await leadForm.getByLabel('UTM source').fill('browser-newsletter')
+    await leadForm.getByLabel('UTM content').fill('launch-creative-v2')
     await page.getByRole('button', { name: 'Save lead' }).click()
     await expect(page.getByRole('button', { name: 'Browser CRM lead', exact: true })).toBeVisible()
+    await expect(page.getByText(/source=browser-newsletter.*content=launch-creative-v2/)).toBeVisible()
     await page.getByLabel('Assignee for Browser CRM lead').selectOption({ value: fixture.owner.id })
     await expect(page.getByText('Assignment changed', { exact: true })).toBeVisible()
+    const activityForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save activity', exact: true }) })
+    await activityForm.getByRole('combobox').selectOption('follow_up')
+    await activityForm.getByLabel('Details', { exact: true }).fill('Synthetic follow-up for campaign lead')
+    await activityForm.getByLabel('Follow-up due').fill('2030-01-15T15:30')
+    await page.getByRole('button', { name: 'Save activity' }).click()
+    const localDue = await page.evaluate(() => new Intl.DateTimeFormat(undefined, {
+      timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short',
+    }).format(new Date('2030-01-15T10:00:00Z')))
+    await expect(page.getByText('Synthetic follow-up for campaign lead', { exact: false })).toContainText(`Due ${localDue}`)
+    await page.getByRole('button', { name: 'Mark follow-up complete' }).click()
+    await expect(page.getByText(/Due .+ · Completed/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Mark follow-up complete' })).toHaveCount(0)
     await openPage('Finance')
     await page.getByLabel('Amount').first().fill('100.000000')
     await page.getByLabel('Lead').first().selectOption({ label: 'Browser CRM lead · browser-lead@example.test' })
@@ -118,22 +150,55 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
     await expect(page.getByText('Marketing cost recorded.')).toBeVisible()
     await page.getByRole('button', { name: 'Calculate attribution snapshot' }).click()
     await openPage('CRM')
-    await page.getByLabel('Stage for Browser CRM lead').selectOption({ label: 'Converted' })
+    const conversion = page.waitForResponse(response => response.url().endsWith('/rpc/crm_move_lead'), { timeout: 15_000 })
+    const stage = page.getByLabel('Stage for Browser CRM lead')
+    const [convertedStage] = await stage.selectOption({ label: 'Converted' })
+    expect((await conversion).ok()).toBe(true)
+    await expect(stage).toHaveValue(convertedStage)
     await openPage('Command Center')
     await expect(page.getByText('Converted leads (all time)', { exact: true })).toBeVisible()
     await expect(page.getByText('INR · net sales INR 100', { exact: false })).toBeVisible()
     await openPage('Reports')
     await page.getByRole('button', { name: 'Generate report' }).click()
     await expect(page.getByRole('heading', { name: 'Lead conversion' })).toBeVisible()
+    await expect(page.getByText('100.00%', { exact: true })).toBeVisible()
     await expect(page.getByText('Browser campaign', { exact: true }).first()).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Campaign return on marketing cost' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Content attribution' })).toBeVisible()
     await expect(page.getByText('400.00%', { exact: true })).toBeVisible()
+    const csvDownload = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download CSV' }).click()
+    const download = await csvDownload
+    const chunks = []
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk)
+    const csv = Buffer.concat(chunks).toString('utf8')
+    expect(download.suggestedFilename()).toMatch(/^han-report-.+\.csv$/)
+    expect(csv).toContain('launch-creative-v2')
+    expect(csv).toContain('400.00')
+    await page.evaluate(() => {
+      window.print = () => { document.documentElement.dataset.printRequested = 'true' }
+    })
+    await page.getByRole('button', { name: 'Print / Save as PDF' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-print-requested', 'true')
+    await page.emulateMedia({ media: 'print' })
+    await expect(page.getByRole('heading', { name: 'Browser client · Client report' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Create a report snapshot' })).toBeHidden()
+    const pdf = await page.pdf({ format: 'A4' })
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+    await page.emulateMedia({ media: 'screen' })
   }
   await openPage('Calendar')
   const firstDay = page.locator(`button.calendar-day:has(time[datetime="${year}-${number}-01"])`)
+  await expect(firstDay).toBeVisible()
   await firstDay.click()
   const entry = page.getByRole('button', { name: /Launch creative v2/ })
+  await expect(entry).toBeVisible()
+  const calendarView = page.getByRole('combobox', { name: 'Calendar view' })
+  await calendarView.selectOption('week')
+  await expect(page.getByRole('button', { name: 'Previous week' })).toBeVisible()
+  await expect(entry).toBeVisible()
+  await calendarView.selectOption('day')
+  await expect(page.getByRole('button', { name: 'Next day' })).toBeVisible()
   await expect(entry).toBeVisible()
   const calendarInstant = await entry.locator('time').getAttribute('datetime')
   expect(calendarInstant).toBeTruthy()
@@ -152,6 +217,15 @@ test('administrator plans, uploads, assigns, reviews and revises persisted conte
   await expect(page.getByText('No content or publications are scheduled for this day.')).toBeVisible()
   await openPage('Activity')
   await expect(page.getByText('content · approved · revision 2', { exact: true })).toBeVisible()
+}
+
+test('administrator runs the persisted content-to-revenue workflow on desktop', async ({ page }) => {
+  await verifyPersistedWorkflow(page, false)
+})
+
+test('administrator runs the persisted content-to-revenue workflow on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await verifyPersistedWorkflow(page, true)
 })
 
 test('a valid Auth user without a membership cannot access the workspace on mobile', async ({ page }) => {
@@ -169,7 +243,7 @@ test('a valid Auth user without a membership cannot access the workspace on mobi
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
 
-test('tablet navigation, empty workspaces and theme preference remain usable', async ({ page }) => {
+test('tablet and small-phone navigation, empty workspaces and theme preference remain usable', async ({ page }) => {
   const env = localEnvironment()
   let actor
   try { actor = await provisionFixture(env) } finally { await env.sql.end() }
@@ -193,7 +267,17 @@ test('tablet navigation, empty workspaces and theme preference remain usable', a
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }))
-  expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width)
+  for (const viewport of [{ width: 768, height: 1024 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport)
+    const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }))
+    expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width)
+    const moreButton = quickNav.getByRole('button', { name: 'More' })
+    await moreButton.click()
+    await expect(more.getByRole('button', { name: 'Settings' })).toBeVisible()
+    await expect(more.getByRole('button', { name: 'Close' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(more).toBeHidden()
+    await expect(moreButton).toBeFocused()
+  }
   expect(browserErrors).toEqual([])
 })

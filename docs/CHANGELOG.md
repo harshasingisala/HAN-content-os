@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-06 · Local execution and browser regression
+
+- Connected the local frontend and trusted API to the migrated Phase 2 audit stack. Added a local API liveness endpoint.
+- Fixed calendar date windows and mobile views, workspace-local CRM follow-ups, analytics filter feedback, mobile dialog keyboard behavior, form labels and responsive table and report layouts.
+- Lazy-loaded eight feature modules, reducing minified main JS from 541.30 kB to approximately 431 kB.
+- Added desktop and mobile workflow regression coverage. See the [execution report](../HAN_CONTENT_OS_MEGA_EXECUTION_REPORT.md) for results and remaining release gates.
+
 ## 2026-12-05 · Mega Phase 2 release candidate audit
 
 - Applied all 45 tracked migrations in order to isolated local Supabase project `han_content_phase2_audit_ec7a103` (loopback ports 55441/55442); no hosted database or existing local stack was changed.

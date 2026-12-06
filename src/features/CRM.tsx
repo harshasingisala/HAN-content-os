@@ -7,7 +7,7 @@ import { createCrmIntakeSecret } from '../lib/crm-intake'
 import type { Campaign, CampaignLinkDailyVisit, CampaignTrackingLink, Client, CrmIntakeKey, CrmStage, Lead, LeadActivity, LeadAssignee, LeadAssignmentHistory, LeadDuplicateReview, LeadTouchpoint, SalesTransaction } from '../lib/database'
 import { qrSvg } from '../lib/qr'
 import { formatExactMoney } from '../lib/finance'
-import { formatLocal } from '../lib/domain'
+import { formatLocal, utcFromClientTime } from '../lib/domain'
 
 export function CRM({ db, client }: { db: Db; client: Client }) {
   const cache = useQueryClient()
@@ -266,10 +266,10 @@ await fetch(process.env.SUPABASE_URL + '/rest/v1/rpc/ingest_signed_crm_lead', {m
     </Panel><Panel title="Record activity"><ActionForm label="Save activity" onSave={async form => {
       const dueValue = value(form, 'due_at')
       done(await db.rpc('crm_record_activity', { ...scope, lead: selected, activity_kind: value(form, 'kind'), body: value(form, 'body'),
-        due: dueValue ? new Date(dueValue).toISOString() : null }))
+        due: dueValue ? utcFromClientTime(dueValue, client.timezone) : null }))
     }}><label>Activity<select name="kind"><option value="note">Note</option><option value="call">Call</option><option value="email">Email</option>
       <option value="meeting">Meeting</option><option value="follow_up">Follow-up</option></select></label>
-      <label>Details<textarea name="body" required maxLength={4000} /></label><label>Follow-up due<input name="due_at" type="datetime-local" /></label>
+      <label>Details<textarea name="body" required maxLength={4000} /></label><label>Follow-up due ({client.timezone})<input name="due_at" type="datetime-local" /></label>
     </ActionForm></Panel></div>}
   </div>
 }

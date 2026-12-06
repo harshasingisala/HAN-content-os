@@ -57,6 +57,10 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
   return createServer({ requestTimeout: 15000 }, async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+      if (request.method === 'GET' && url.pathname === '/api/health') {
+        json(response, 200, { status: 'ok' })
+        return
+      }
       const parts = url.pathname.split('/').filter(Boolean)
       if (request.method === 'GET' && url.pathname === '/api/integrations/drive/callback') {
         if (!drive) throw new HttpError(503, 'Google Drive is awaiting configuration')
@@ -87,7 +91,10 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
       const identity = await db.auth.getUser(token)
       if (identity.error || !identity.data.user) throw new HttpError(401, 'Session unavailable')
 
-      const body = request.method === 'POST' ? await readBody(request,aiRoute||aiAnalysisRoute?25000:8192) : undefined
+      // A 12,000-character brief can exceed 25 KB when UTF-8 encoded or JSON-escaped.
+      const body = request.method === 'POST'
+        ? await readBody(request, aiRoute ? 80 * 1024 : aiAnalysisRoute ? 25000 : undefined)
+        : undefined
       const scope = scopeSchema.parse(body ?? Object.fromEntries(url.searchParams))
       const owned = await db.from('clients').select('id').eq('organization_id', scope.organizationId)
         .eq('id', scope.clientId).maybeSingle()
@@ -182,9 +189,11 @@ export function integrationApi(supabaseUrl: string, publishableKey: string, regi
         const task=aiPrompts[input.task],prompt=`Analysis type: ${input.task}\nClient-local analytics period: ${input.periodFrom} through ${input.periodTo}\n\nPersisted observations (the id field is the only citation identifier you may use):\n${JSON.stringify(evidence)}\n\nKnown missing metric disclosures from the same source snapshots (these are not zero-valued observations):\n${JSON.stringify(gapDisclosures)}\n\nReturn insights and recommendations grounded only in the supplied records. Every item must cite one or more observation IDs. Do not infer causation, make up baselines, compare unrelated currencies, or state guaranteed outcomes.`
         if(new TextEncoder().encode(prompt).length>28000)throw new HttpError(413,'Choose a narrower analytics window; the evidence exceeds the provider context limit.')
         const generated=await adapter.generate({model,system:task.system,prompt,outputSchema:task.schema,signal:AbortSignal.timeout(45000)})
-        const output=z.object({summary:z.string(),insights:z.array(z.object({observation:z.string(),evidence_ids:z.array(z.uuid()).min(1).max(10),limitation:z.string()})),
+        const parsedOutput=z.object({summary:z.string(),insights:z.array(z.object({observation:z.string(),evidence_ids:z.array(z.uuid()).min(1).max(10),limitation:z.string()})),
           recommendations:z.array(z.object({action:z.string(),rationale:z.string(),evidence_ids:z.array(z.uuid()).min(1).max(10),
-            confidence:z.enum(['low','medium','high']),success_measure:z.string()})).min(1).max(8),caveats:z.array(z.string())}).strict().parse(generated.structured)
+            confidence:z.enum(['low','medium','high']),success_measure:z.string()})).min(1).max(8),caveats:z.array(z.string())}).strict().safeParse(generated.structured)
+        if (!parsedOutput.success) throw new HttpError(502, 'AI provider returned an invalid analysis response.')
+        const output = parsedOutput.data
         let evidenceIds:string[]
         try{evidenceIds=citedObservationIds(output,evidence.map(row=>row.id))}catch{throw new HttpError(502,'AI response cited analytics records outside the supplied evidence set.')}
         const generationId=z.uuid().parse(crypto.randomUUID()),rates=ai.rates?.[input.provider]

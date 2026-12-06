@@ -58,6 +58,8 @@ export function calendarMonth(month: string, timezone: string) {
   return {
     start: first.toZonedDateTime(timezone).toInstant().toString(),
     end: next.toZonedDateTime(timezone).toInstant().toString(),
+    visibleStart: firstDay.toZonedDateTime(timezone).toInstant().toString(),
+    visibleEnd: firstDay.add({ days: cells }).toZonedDateTime(timezone).toInstant().toString(),
     previous: first.subtract({ months: 1 }).toPlainYearMonth().toString(),
     next: next.toPlainYearMonth().toString(),
     days: Array.from({ length: cells }, (_, index) => {

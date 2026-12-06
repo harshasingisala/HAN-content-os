@@ -45,8 +45,10 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
   const connections = useQuery({ queryKey: ['analytics-connections', client.id], queryFn: async () => data(await db.from('integration_connections')
     .select('id,provider,status').eq('organization_id', client.organization_id).eq('client_id', client.id)) })
   const [syncJob, setSyncJob] = useState('')
-  const aggregates = useQuery({ queryKey: ['analytics-aggregate', client.id, from, to, dimension, dimensionId], enabled: dateString.safeParse(from).success &&
-    dateString.safeParse(to).success && from <= to && (dimension === 'client' || Boolean(dimensionId)), queryFn: async () =>
+  const validPeriod = dateString.safeParse(from).success && dateString.safeParse(to).success && from <= to
+  const hasScope = dimension === 'client' || Boolean(dimensionId)
+  const readyToAggregate = validPeriod && hasScope
+  const aggregates = useQuery({ queryKey: ['analytics-aggregate', client.id, from, to, dimension, dimensionId], enabled: readyToAggregate, queryFn: async () =>
       aggregateSchema.parse(data(await db.rpc('analytics_aggregate', { org: client.organization_id, client: client.id,
         period_from: from, period_to: to, dimension, dimension_id: dimension === 'client' ? null : dimensionId }))) as AnalyticsAggregate[] })
   const snapshots = useQuery({ queryKey: ['analytics-snapshots', client.id], queryFn: async () => data(await db.from('analytics_snapshots')
@@ -62,8 +64,11 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
   const refetchAggregates = aggregates.refetch
   const refetchSnapshots = snapshots.refetch
   useEffect(() => {
-    if (syncStatus.data?.status === 'succeeded') { void refetchAggregates(); void refetchSnapshots() }
-  }, [syncStatus.data?.status, refetchAggregates, refetchSnapshots])
+    if (syncStatus.data?.status === 'succeeded') {
+      if (readyToAggregate) void refetchAggregates()
+      void refetchSnapshots()
+    }
+  }, [syncStatus.data?.status, readyToAggregate, refetchAggregates, refetchSnapshots])
   const selectedMetric = metrics.data?.find(row => row.code === metric)
   const selectedDimensionItems = dimensions.data?.[dimension === 'publication'?'publications':dimension === 'campaign' ? 'campaigns' : dimension === 'content' ? 'content' : 'accounts'] ?? []
   return <div className="stack">
@@ -79,7 +84,9 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
         </select></label>}
         {dimension==='publication'&&<small>Only confirmed publications appear. Provider account metrics remain account-scoped.</small>}
       </div>
-      {aggregates.isPending && <p role="status">Loading saved measurements…</p>}
+      {!validPeriod && <p role="status">Choose a valid start and end date.</p>}
+      {validPeriod && !hasScope && <p role="status">Select a record to view saved measurements.</p>}
+      {readyToAggregate && aggregates.isPending && <p role="status">Loading saved measurements…</p>}
       {!aggregates.isPending && aggregates.data?.length === 0 && <Empty>No measurements are available for this period. Missing provider access is not recorded as zero.</Empty>}
       {!!aggregates.data?.length && <ul className="rows">{aggregates.data.map(row => <li key={[row.metric_code,row.currency_code,row.paid_type].join(':')}>
         <div><strong>{row.label}</strong><small>{row.paid_type} · {row.source_labels.join(', ')}</small><small>Last source update {formatLocal(row.latest_at, client.timezone)}</small></div>
@@ -105,7 +112,6 @@ export function Analytics({ db, client }: { db: Db; client: Client }) {
           paid: value(form, 'paid_type') }
         done(dimension==='publication'?await db.rpc('record_manual_publication_analytics',{...common,publication:selectedId!}):
           await db.rpc('record_manual_analytics_snapshot',{...common,dimension,dimension_id:selectedId}))
-        await aggregates.refetch(); await snapshots.refetch()
       }}>
         <label>Metric<select name="metric" value={metric} onChange={event => setMetric(event.target.value)}>{metrics.data?.map(row =>
           <option key={row.code} value={row.code}>{row.label} · {row.unit}</option>)}</select></label>

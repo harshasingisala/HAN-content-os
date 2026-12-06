@@ -1,21 +1,22 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import type { Session } from '@supabase/supabase-js'
 import { ActionForm, Empty, Notice, Panel, value } from './components/forms'
-import { Calendar } from './features/Calendar'
 import { ContentDetail } from './features/ContentDetail'
-import { Integrations } from './features/Integrations'
-import { Analytics } from './features/Analytics'
-import { Publishing } from './features/Publishing'
-import { CRM } from './features/CRM'
-import { Finance } from './features/Finance'
-import { AIStudio } from './features/AIStudio'
-import { Reports } from './features/Reports'
 import { ActivityHistory, AssetLibrary, Campaigns, ClientForm, CommandCenter, ContentList, Directory, NewContent } from './features/Workspace'
 import { data, done, listClients } from './lib/api'
 import type { Db } from './lib/api'
 import { errorMessage } from './lib/domain'
 import { supabase } from './lib/supabase'
+
+const Calendar = lazy(() => import('./features/Calendar').then(module => ({ default: module.Calendar })))
+const Integrations = lazy(() => import('./features/Integrations').then(module => ({ default: module.Integrations })))
+const Analytics = lazy(() => import('./features/Analytics').then(module => ({ default: module.Analytics })))
+const Publishing = lazy(() => import('./features/Publishing').then(module => ({ default: module.Publishing })))
+const CRM = lazy(() => import('./features/CRM').then(module => ({ default: module.CRM })))
+const Finance = lazy(() => import('./features/Finance').then(module => ({ default: module.Finance })))
+const AIStudio = lazy(() => import('./features/AIStudio').then(module => ({ default: module.AIStudio })))
+const Reports = lazy(() => import('./features/Reports').then(module => ({ default: module.Reports })))
 
 type Page = 'Command Center' | 'Workspaces' | 'Content' | 'Calendar' | 'Assets' | 'Approvals' | 'Publishing' | 'Analytics' | 'CRM' | 'Finance' | 'AI Studio' | 'Reports' | 'Integrations' | 'Activity' | 'Settings'
 const nav: { page: Page; mark: string }[] = [
@@ -64,6 +65,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
   const [clientChoice, setClient] = useState('')
   const [item, setItem] = useState<string | null>(null)
   const [moreOpen,setMoreOpen]=useState(false)
+  const moreDialog = useRef<HTMLDialogElement>(null)
   const [theme,setTheme]=useState<'light'|'dark'>(()=>{
     try{return localStorage.getItem('han-theme')==='dark'?'dark':'light'}catch{return 'light'}
   })
@@ -105,7 +107,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
         <span aria-hidden="true">{entry.mark}</span>{entry.page}
       </button>)}
     </nav><div className="sidebar-footer"><span>{session.user.email}</span><SignOut db={db} /></div></aside>
-    <main id="main-content" className="main">
+    <main id="main-content" className="main" tabIndex={-1}>
       <header className="topbar">
         <div className="topbar-heading"><Brand/><div><p className="eyebrow">{access.data?.organizations.find(row => row.id === org)?.name ?? 'HAN Media Factory'}</p><h1>{page}</h1></div></div>
         <div className="context">
@@ -120,6 +122,7 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
       </header>
       <Notice error={clients.error} />
       {clients.isPending && <p role="status">Loading workspaces…</p>}
+      <Suspense fallback={<p role="status">Loading {page}…</p>}>
       {page === 'Workspaces' && <div className="columns">
         <Panel title="Client workspaces">{clients.data?.length === 0 && <Empty>No workspaces available.</Empty>}
           <ul className="rows">{clients.data?.map(row => <li key={row.id}><div><button className="text-button" onClick={() => {
@@ -152,20 +155,30 @@ function WorkspaceApp({ db, session }: { db: Db; session: Session }) {
       {client && page === 'Reports' && <Reports key={client.id} db={db} client={client} />}
       {client && page === 'Integrations' && <Integrations key={client.id} db={db} client={client} session={session} />}
       {client && page === 'Activity' && <ActivityHistory key={client.id} db={db} client={client} />}
+      </Suspense>
     </main>
     <nav className="mobile-bottom-nav" aria-label="Quick navigation">
       <button type="button" aria-current={page==='Command Center'?'page':undefined} onClick={()=>navigate('Command Center')}><span aria-hidden="true">⌂</span>Home</button>
       <button type="button" aria-current={page==='Calendar'?'page':undefined} onClick={()=>navigate('Calendar')}><span aria-hidden="true">▦</span>Calendar</button>
       <button type="button" aria-current={page==='Content'?'page':undefined} onClick={()=>navigate('Content')}><span aria-hidden="true">＋</span>Create</button>
       <button type="button" aria-current={page==='Analytics'?'page':undefined} onClick={()=>navigate('Analytics')}><span aria-hidden="true">▥</span>Analytics</button>
-      <button type="button" aria-expanded={moreOpen} onClick={()=>setMoreOpen(value=>!value)}><span aria-hidden="true">⊞</span>More</button>
+      <button type="button" aria-expanded={moreOpen} aria-controls="mobile-more" aria-haspopup="dialog" onClick={() => {
+        moreDialog.current?.showModal()
+        setMoreOpen(true)
+      }}><span aria-hidden="true">⊞</span>More</button>
     </nav>
-    {moreOpen&&<div className="mobile-more-backdrop" onClick={()=>setMoreOpen(false)}><section className="mobile-more-sheet" role="dialog" aria-modal="true" aria-label="More sections" onClick={event=>event.stopPropagation()}>
-      <div className="section-row"><h2>More</h2><button type="button" onClick={()=>setMoreOpen(false)}>Close</button></div>
-      <div className="mobile-more-grid">{nav.filter(entry=>!['Command Center','Calendar','Content','Analytics'].includes(entry.page)).map(entry=><button key={entry.page}
-        type="button" onClick={()=>{navigate(entry.page);setMoreOpen(false)}}><span aria-hidden="true">{entry.mark}</span>{entry.page}</button>)}</div>
-      <div className="mobile-account"><span>{session.user.email}</span><SignOut db={db}/></div>
-    </section></div>}
+    <dialog ref={moreDialog} id="mobile-more" className="mobile-more-sheet" aria-labelledby="mobile-more-title" onClose={() => setMoreOpen(false)}
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+      <section>
+        <div className="section-row"><h2 id="mobile-more-title">More sections</h2><button type="button" onClick={() => moreDialog.current?.close()}>Close</button></div>
+        <div className="mobile-more-grid">{nav.filter(entry => !['Command Center', 'Calendar', 'Content', 'Analytics'].includes(entry.page)).map(entry =>
+          <button key={entry.page} type="button" aria-current={page === entry.page ? 'page' : undefined} onClick={() => {
+            navigate(entry.page)
+            moreDialog.current?.close()
+          }}><span aria-hidden="true">{entry.mark}</span>{entry.page}</button>)}</div>
+        <div className="mobile-account"><span>{session.user.email}</span><SignOut db={db} /></div>
+      </section>
+    </dialog>
   </div>
 }
 

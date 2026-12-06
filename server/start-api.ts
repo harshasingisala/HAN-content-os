@@ -8,15 +8,19 @@ import { aiRegistry } from './ai.ts'
 
 const url = new URL(process.env.HAN_API_SUPABASE_URL ?? '')
 const key = process.env.HAN_API_SUPABASE_PUBLISHABLE_KEY ?? ''
-if (url.origin !== 'http://127.0.0.1:55341' || url.href !== url.origin + '/') {
-  throw new Error('Set HAN_API_SUPABASE_URL to the isolated Phase 2 loopback API')
+const databasePort = new Map([
+  ['http://127.0.0.1:55341', '55342'],
+  ['http://127.0.0.1:55441', '55442'],
+]).get(url.origin)
+if (!databasePort || url.href !== url.origin + '/') {
+  throw new Error('Set HAN_API_SUPABASE_URL to the isolated Phase 2 development or audit loopback API')
 }
 if (!key.startsWith('sb_publishable_')) {
   throw new Error('Supply a local Supabase publishable key')
 }
 const mediaDb = process.env.HAN_MEDIA_DATABASE_URL ? new URL(process.env.HAN_MEDIA_DATABASE_URL) : undefined
 if (mediaDb && (!['postgres:', 'postgresql:'].includes(mediaDb.protocol) ||
-    mediaDb.hostname !== '127.0.0.1' || mediaDb.port !== '55342' || mediaDb.search || mediaDb.hash ||
+    mediaDb.hostname !== '127.0.0.1' || mediaDb.port !== databasePort || mediaDb.search || mediaDb.hash ||
     !mediaDb.username || !mediaDb.password || mediaDb.pathname !== '/postgres')) {
   throw new Error('Set HAN_MEDIA_DATABASE_URL to the restricted Phase 2 loopback login')
 }
@@ -35,7 +39,7 @@ const driveDb = process.env.HAN_DRIVE_DATABASE_URL ? new URL(process.env.HAN_DRI
 const driveSettings = [process.env.HAN_GOOGLE_CLIENT_ID, process.env.HAN_GOOGLE_CLIENT_SECRET,
   process.env.HAN_GOOGLE_REDIRECT_URI, process.env.HAN_CREDENTIAL_KEY_VERSION, process.env.HAN_CREDENTIAL_KEYS] as const
 if (driveDb && (!['postgres:', 'postgresql:'].includes(driveDb.protocol) ||
-    driveDb.hostname !== '127.0.0.1' || driveDb.port !== '55342' || driveDb.search || driveDb.hash ||
+    driveDb.hostname !== '127.0.0.1' || driveDb.port !== databasePort || driveDb.search || driveDb.hash ||
     !driveDb.username || !driveDb.password || driveDb.pathname !== '/postgres')) {
   throw new Error('Set HAN_DRIVE_DATABASE_URL to the restricted Phase 2 loopback login')
 }
@@ -50,7 +54,7 @@ if (driveSql) {
   }
 }
 const webhookDb=process.env.HAN_N8N_DATABASE_URL?new URL(process.env.HAN_N8N_DATABASE_URL):undefined
-if(webhookDb&&(!['postgres:','postgresql:'].includes(webhookDb.protocol)||webhookDb.hostname!=='127.0.0.1'||webhookDb.port!=='55342'||
+if(webhookDb&&(!['postgres:','postgresql:'].includes(webhookDb.protocol)||webhookDb.hostname!=='127.0.0.1'||webhookDb.port!==databasePort||
   webhookDb.search||webhookDb.hash||!webhookDb.username||!webhookDb.password||webhookDb.pathname!=='/postgres'))
   throw new Error('Set HAN_N8N_DATABASE_URL to the restricted isolated Phase 2 webhook activation login')
 const webhookSql=webhookDb?postgres(webhookDb.href,{max:2,connect_timeout:5,idle_timeout:5}):undefined

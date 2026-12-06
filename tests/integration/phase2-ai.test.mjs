@@ -66,7 +66,7 @@ test('AI generation drafts are persisted, tenant scoped and require an audited r
       assert.deepEqual(await unconfigured.json(),{provider:'gemini',status:'awaiting_configuration',model:null,costTracking:false,checkedAt:null})
       const generation=await fetch(`http://127.0.0.1:${address.port}/api/ai/generate`,{method:'POST',headers:{authorization:'Bearer '+token,
         'content-type':'application/json'},body:JSON.stringify({organizationId:fixture.org,clientId:client,provider:'openai',task:'caption',
-          platform:'Instagram',brief:'Write a launch caption.'})})
+          platform:'Instagram',brief:'界'.repeat(12000)})})
       if(generation.status!==201)throw new Error('AI fixture generation failed: '+await generation.text())
       const generated=await generation.json()
       assert.equal(generated.brandGuidelinesVersionId,guidelinesId)
@@ -74,6 +74,7 @@ test('AI generation drafts are persisted, tenant scoped and require an audited r
       assert.match(providerPrompt,/concise, friendly voice/)
       assert.match(providerPrompt,/Never invent product claims/)
       assert.match(providerPrompt,/under 120 words/)
+      assert.ok(providerPrompt.includes('界'.repeat(12000)))
       assert.equal(expectData(await owner.from('ai_generations').select('brand_guidelines_version_id').eq('id',generated.id).single())
         .brand_guidelines_version_id,guidelinesId)
       const outsiderToken=expectData(await outsider.auth.getSession()).session.access_token

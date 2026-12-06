@@ -16,6 +16,11 @@ test('integration API enforces scoped live identity and worker outcomes are dura
   await once(server, 'listening')
   let worker
   try {
+    const health = await fetch(`http://127.0.0.1:${server.address().port}/api/health`)
+    assert.equal(health.status, 200)
+    assert.equal(health.headers.get('cache-control'), 'no-store')
+    assert.deepEqual(await health.json(), { status: 'ok' })
+
     const fixture = await provisionFixture(env)
     const login = async actor => {
       const db = env.browser()

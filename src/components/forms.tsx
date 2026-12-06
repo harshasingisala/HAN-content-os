@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorMessage, timezoneOptions } from '../lib/domain'
@@ -22,7 +22,7 @@ export function ActionForm({ onSave, children, label, success = 'Saved.', reset 
   const [outcome, setOutcome] = useState<{ ok: boolean; message: string } | null>(null)
   return <form onSubmit={async event => {
     event.preventDefault()
-    if (pending) return
+    if (pending || disabled) return
     const form = event.currentTarget
     const values = new FormData(form)
     setPending(true)
@@ -46,8 +46,9 @@ export function ActionForm({ onSave, children, label, success = 'Saved.', reset 
 export const value = (form: FormData, key: string) => String(form.get(key) ?? '')
 
 export function TimezoneField({ initial = 'UTC' }: { initial?: string }) {
+  const id = useId()
   return <label>Client timezone
-    <input name="timezone" list="timezones" defaultValue={initial} required maxLength={100} />
-    <datalist id="timezones">{timezoneOptions.map(zone => <option key={zone} value={zone} />)}</datalist>
+    <input name="timezone" list={id} defaultValue={initial} required maxLength={100} />
+    <datalist id={id}>{timezoneOptions.map(zone => <option key={zone} value={zone} />)}</datalist>
   </label>
 }
